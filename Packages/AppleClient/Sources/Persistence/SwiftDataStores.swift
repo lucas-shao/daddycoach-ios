@@ -40,6 +40,13 @@ public actor SwiftDataOutboxStore {
         }
         try modelContext.save()
     }
+
+    public func deleteAll() throws {
+        for item in try modelContext.fetch(FetchDescriptor<OutboxItemRecord>()) {
+            modelContext.delete(item)
+        }
+        try modelContext.save()
+    }
 }
 
 public final class SwiftDataSnapshotStore: SnapshotStore, @unchecked Sendable {
@@ -67,6 +74,52 @@ public final class SwiftDataSnapshotStore: SnapshotStore, @unchecked Sendable {
         let key = date.iso
         let descriptor = FetchDescriptor<HomeSnapshotRecord>(predicate: #Predicate { $0.businessDate == key })
         return try context.fetch(descriptor).first?.payload
+    }
+}
+
+public final class SwiftDataIncompleteReasonStore: IncompleteReasonStore, @unchecked Sendable {
+    private let container: ModelContainer
+
+    public init(container: ModelContainer) {
+        self.container = container
+    }
+
+    public func save(id: String, version: Int, targetItemIds: [String], status: String) throws {
+        let context = ModelContext(container)
+        let data = try JSONEncoder().encode(targetItemIds)
+        let descriptor = FetchDescriptor<IncompleteReasonSnapshotRecord>(predicate: #Predicate { $0.reasonId == id })
+        if let existing = try context.fetch(descriptor).first {
+            existing.version = version
+            existing.status = status
+            existing.targetItemIdsJSON = data
+            existing.updatedAt = Date()
+        } else {
+            context.insert(
+                IncompleteReasonSnapshotRecord(
+                    reasonId: id,
+                    version: version,
+                    status: status,
+                    targetItemIdsJSON: data
+                )
+            )
+        }
+        try context.save()
+    }
+
+    public func loadActive() throws -> (id: String, version: Int, targetItemIds: [String], status: String)? {
+        let context = ModelContext(container)
+        let records = try context.fetch(FetchDescriptor<IncompleteReasonSnapshotRecord>())
+        guard let active = records.first(where: { $0.status == "active" }) ?? records.first else { return nil }
+        let ids = (try? JSONDecoder().decode([String].self, from: active.targetItemIdsJSON)) ?? []
+        return (active.reasonId, active.version, ids, active.status)
+    }
+
+    public func clear() throws {
+        let context = ModelContext(container)
+        for item in try context.fetch(FetchDescriptor<IncompleteReasonSnapshotRecord>()) {
+            context.delete(item)
+        }
+        try context.save()
     }
 }
 
@@ -106,6 +159,17 @@ public final class BridgedOutboxStore: OutboxStore, @unchecked Sendable {
         var captured: Error?
         Task {
             do { try await actorStore.delete(id: id) } catch { captured = error }
+            semaphore.signal()
+        }
+        semaphore.wait()
+        if let captured { throw captured }
+    }
+
+    public func deleteAll() throws {
+        let semaphore = DispatchSemaphore(value: 0)
+        var captured: Error?
+        Task {
+            do { try await actorStore.deleteAll() } catch { captured = error }
             semaphore.signal()
         }
         semaphore.wait()

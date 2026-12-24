@@ -1,20 +1,40 @@
+import Algorithms
 import AVFoundation
 import Foundation
 import Speech
 
+public struct RecognizedSpeech: Sendable {
+    public var text: String
+    public var samples: [WordSample]
+    public var averageConfidence: Double?
+
+    public init(text: String, samples: [WordSample], averageConfidence: Double?) {
+        self.text = text
+        self.samples = samples
+        self.averageConfidence = averageConfidence
+    }
+}
+
 public protocol SpeechLeading: AnyObject {
     func speakEnglish(_ text: String, accent: String, slow: Bool)
     func stop()
+    var spokenUTF16Offset: Int { get }
+    var onSpeakRange: ((NSRange) -> Void)? { get set }
+    var onSpeakFinished: (() -> Void)? { get set }
 }
 
 public protocol OnDeviceRecognizing: AnyObject {
     func isOnDeviceAvailable(locale: String) -> Bool
     func recognizeFile(url: URL, locale: String) async throws -> String
+    func recognizeDetailed(url: URL, locale: String) async throws -> RecognizedSpeech
     func requestAuthorization() async -> Bool
 }
 
 public final class SystemSpeechLeader: NSObject, SpeechLeading, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
+    public private(set) var spokenUTF16Offset: Int = 0
+    public var onSpeakRange: ((NSRange) -> Void)?
+    public var onSpeakFinished: (() -> Void)?
 
     public override init() {
         super.init()
@@ -23,15 +43,26 @@ public final class SystemSpeechLeader: NSObject, SpeechLeading, AVSpeechSynthesi
 
     public func speakEnglish(_ text: String, accent: String, slow: Bool) {
         stop()
+        spokenUTF16Offset = 0
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = preferredVoice(accent: accent)
-        utterance.rate = slow ? 0.4 : AVSpeechUtteranceDefaultSpeechRate
+        utterance.rate = slow ? AVSpeechUtteranceDefaultSpeechRate * 0.8 : AVSpeechUtteranceDefaultSpeechRate
         utterance.pitchMultiplier = 1
         synthesizer.speak(utterance)
     }
 
     public func stop() {
         synthesizer.stopSpeaking(at: .immediate)
+        spokenUTF16Offset = 0
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+        spokenUTF16Offset = characterRange.location
+        onSpeakRange?(characterRange)
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        onSpeakFinished?()
     }
 
     public func preferredVoice(accent: String) -> AVSpeechSynthesisVoice? {
@@ -69,17 +100,44 @@ public final class SystemOnDeviceRecognizer: NSObject, OnDeviceRecognizing {
         else {
             throw SpeechError.onDeviceUnavailable
         }
+        let detailed = try await recognizeDetailed(url: url, locale: locale)
+        return detailed.text
+    }
+
+    public func recognizeDetailed(url: URL, locale: String) async throws -> RecognizedSpeech {
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)),
+              recognizer.supportsOnDeviceRecognition
+        else {
+            throw SpeechError.onDeviceUnavailable
+        }
         let request = SFSpeechURLRecognitionRequest(url: url)
         request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = false
         return try await withCheckedThrowingContinuation { continuation in
             recognizer.recognitionTask(with: request) { result, error in
                 if let error {
                     continuation.resume(throwing: error)
                     return
                 }
-                if let result, result.isFinal {
-                    continuation.resume(returning: result.bestTranscription.formattedString)
+                guard let result, result.isFinal else { return }
+                let transcription = result.bestTranscription
+                let samples = transcription.segments.map { segment in
+                    WordSample(
+                        text: segment.substring,
+                        start: segment.timestamp,
+                        duration: segment.duration,
+                        confidence: Double(segment.confidence)
+                    )
                 }
+                let confidences = samples.compactMap(\.confidence)
+                let average = confidences.isEmpty ? nil : confidences.reduce(0, +) / Double(confidences.count)
+                continuation.resume(
+                    returning: RecognizedSpeech(
+                        text: transcription.formattedString,
+                        samples: samples,
+                        averageConfidence: average
+                    )
+                )
             }
         }
     }

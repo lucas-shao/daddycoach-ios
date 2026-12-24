@@ -108,6 +108,7 @@ public enum APIError: Error, Sendable, Equatable {
     case decoding(String)
     case http(status: Int, code: String, message: String, payload: APIErrorPayload?, requestId: String?)
     case mathSwitchRequiresConfirm(message: String, requestId: String?)
+    case timeAnomalyConfirmRequired(payload: APIErrorPayload, message: String, requestId: String?)
     case unauthenticated
     case deviceRevoked
     case missingIdempotencyKey
@@ -158,6 +159,13 @@ public enum ResponseDecoder {
 
         if response.statusCode == 409, code == "STATE_CONFLICT", payload?.requiresConfirm == true {
             throw APIError.mathSwitchRequiresConfirm(message: message, requestId: requestId)
+        }
+        if response.statusCode == 422, code == "TIME_ANOMALY_CONFIRM_REQUIRED" {
+            throw APIError.timeAnomalyConfirmRequired(
+                payload: payload ?? APIErrorPayload(),
+                message: message,
+                requestId: requestId
+            )
         }
         if response.statusCode == 401 {
             throw APIError.unauthenticated

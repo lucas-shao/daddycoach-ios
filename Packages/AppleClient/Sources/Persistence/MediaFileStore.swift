@@ -55,4 +55,29 @@ public final class MediaFileStore: @unchecked Sendable {
         let url = url(relativePath: "play-\(mediaId).m4a")
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
+
+    public func occupancy() -> (bytes: Int, audio: Int, image: Int) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])) ?? []
+        var bytes = 0
+        var audio = 0
+        var image = 0
+        for file in files {
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            bytes += size
+            let name = file.lastPathComponent.lowercased()
+            if name.hasSuffix(".m4a") || name.hasSuffix(".aac") || name.hasSuffix(".mp4") {
+                audio += 1
+            } else if name.hasSuffix(".jpg") || name.hasSuffix(".jpeg") || name.hasSuffix(".png") {
+                image += 1
+            }
+        }
+        return (bytes, audio, image)
+    }
+
+    public func clearMediaCache() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for file in files {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
 }

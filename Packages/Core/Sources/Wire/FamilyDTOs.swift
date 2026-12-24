@@ -128,3 +128,11 @@ public struct ReminderSettingsDTO: Codable, Sendable {
 public struct HealthDTO: Codable, Sendable {
     public var status: String
 }
+
+public struct DeviceBindingInfoDTO: Codable, Sendable, Hashable {
+    public var id: String
+    public var deviceName: String
+    public var boundAt: String?
+    public var lastSeenAt: String?
+    public var revokedAt: String?
+}

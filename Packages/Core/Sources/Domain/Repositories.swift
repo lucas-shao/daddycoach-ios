@@ -36,6 +36,13 @@ public protocol OutboxStore: Sendable {
     func upsert(_ item: OutboxRecord) throws
     func loadAll() throws -> [OutboxRecord]
     func delete(id: String) throws
+    func deleteAll() throws
+}
+
+public protocol IncompleteReasonStore: Sendable {
+    func save(id: String, version: Int, targetItemIds: [String], status: String) throws
+    func loadActive() throws -> (id: String, version: Int, targetItemIds: [String], status: String)?
+    func clear() throws
 }
 
 public struct OutboxRecord: Hashable, Sendable, Codable {

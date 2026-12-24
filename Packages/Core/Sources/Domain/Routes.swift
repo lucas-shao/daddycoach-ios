@@ -52,6 +52,7 @@ public enum OverlayRoute: Hashable, Sendable {
     case checkInCelebration
     case mathSwitchConfirm
     case parentVerification
+    case timeAnomalyConfirm
 }
 
 public enum DeepLinkIntent: Hashable, Sendable {

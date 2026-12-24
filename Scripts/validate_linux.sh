@@ -68,7 +68,14 @@ required_files=(
   Packages/Core/Sources/Algorithms/ImageGeometry.swift
   Packages/Core/Sources/Algorithms/MathTutorStateMachine.swift
   Packages/Core/Sources/Algorithms/HomeLoopPolicies.swift
+  Packages/Core/Sources/Algorithms/TimeAnomalyPolicy.swift
+  Packages/Core/Sources/Algorithms/EnglishScorePolicy.swift
+  Packages/Core/Sources/Algorithms/WrongBookPolicy.swift
+  Packages/Core/Sources/Algorithms/ChallengePolicy.swift
+  Packages/Core/Sources/Algorithms/ParentGatePolicy.swift
+  Packages/Core/Sources/Wire/JobResults.swift
   Packages/Core/Sources/Wire/MultipartForm.swift
+  Packages/Core/Tests/CoreTests/Phase3ContractTests.swift
   Packages/AppleClient/Package.swift
   Packages/AppleClient/Sources/DesignSystem/DesignTokens.swift
   Packages/AppleClient/Sources/Persistence/SwiftDataModels.swift
@@ -81,6 +88,10 @@ required_files=(
   Packages/AppleClient/Sources/Features/Celebration/CelebrationView.swift
   Packages/AppleClient/Sources/Features/Capture/CaptureFlowView.swift
   Packages/AppleClient/Sources/Features/Math/MathViews.swift
+  Packages/AppleClient/Sources/Features/Math/WrongBookView.swift
+  Packages/AppleClient/Sources/Features/Challenge/ChallengeViews.swift
+  Packages/AppleClient/Sources/Features/English/EnglishViews.swift
+  Packages/AppleClient/Sources/Features/Settings/SettingsViews.swift
   Packages/AppleClient/Sources/MediaAudio/ImageCropper.swift
   App/DaddyCoachApp.swift
 )

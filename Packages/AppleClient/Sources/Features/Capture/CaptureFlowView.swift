@@ -43,6 +43,7 @@ public struct CaptureFlowView: View {
         }
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
+        .onAppear { session.captureSubject = subject }
         .onChange(of: pickerItem) { _, item in
             Task { await loadPicker(item) }
         }
@@ -146,7 +147,7 @@ public struct CaptureFlowView: View {
                     .frame(minHeight: 120)
                     .padding(8)
                     .background(DesignTokens.ColorToken.paperSoft)
-                DCButton("就是这道题，一起想一想") {
+                DCButton(subject == .english ? "就是这些句子，开始跟读" : "就是这道题，一起想一想") {
                     Task { await session.confirmRecognizedQuestion() }
                 }
             }
