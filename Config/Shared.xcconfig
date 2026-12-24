@@ -1,0 +1,3 @@
+// 本机签名与 Team 不要写入仓库。Xcode 里选择开发团队即可。
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+TARGETED_DEVICE_FAMILY = 2

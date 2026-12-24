@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+echo "== project.yml =="
+python3 - <<'PY'
+import sys
+try:
+    import yaml
+except ImportError:
+    import json, pathlib
+    print("PyYAML missing, falling back to key checks")
+    text = pathlib.Path("project.yml").read_text()
+    required = [
+        "iOS: \"17.0\"",
+        "NSCameraUsageDescription",
+        "NSPhotoLibraryUsageDescription",
+        "NSMicrophoneUsageDescription",
+        "NSSpeechRecognitionUsageDescription",
+        "UIInterfaceOrientationLandscapeLeft",
+        "UIInterfaceOrientationPortrait",
+        "Packages/Core",
+        "Packages/AppleClient",
+    ]
+    missing = [k for k in required if k not in text]
+    if missing:
+        print("MISSING", missing)
+        sys.exit(1)
+    print("project.yml key checks passed")
+    sys.exit(0)
+
+with open("project.yml") as f:
+    spec = yaml.safe_load(f)
+assert spec["options"]["deploymentTarget"]["iOS"] == "17.0"
+props = spec["targets"]["DaddyCoach"]["info"]["properties"]
+for key in [
+    "NSCameraUsageDescription",
+    "NSPhotoLibraryUsageDescription",
+    "NSMicrophoneUsageDescription",
+    "NSSpeechRecognitionUsageDescription",
+]:
+    assert key in props and props[key], key
+orients = props["UISupportedInterfaceOrientations~ipad"]
+for item in [
+    "UIInterfaceOrientationLandscapeLeft",
+    "UIInterfaceOrientationLandscapeRight",
+    "UIInterfaceOrientationPortrait",
+    "UIInterfaceOrientationPortraitUpsideDown",
+]:
+    assert item in orients, item
+assert "Core" in spec["packages"] and "AppleClient" in spec["packages"]
+print("project.yml structure OK")
+PY
+
+echo "== gitignore xcodeproj =="
+grep -q '\*.xcodeproj' .gitignore
+
+echo "== required sources =="
+required_files=(
+  Packages/Core/Package.swift
+  Packages/Core/Sources/Domain/BusinessDate.swift
+  Packages/Core/Sources/Wire/HTTPContract.swift
+  Packages/Core/Sources/Algorithms/OutboxStateMachine.swift
+  Packages/Core/Sources/Algorithms/WordAligner.swift
+  Packages/Core/Sources/Algorithms/SelectionPolicy.swift
+  Packages/AppleClient/Package.swift
+  Packages/AppleClient/Sources/DesignSystem/DesignTokens.swift
+  Packages/AppleClient/Sources/Persistence/SwiftDataModels.swift
+  Packages/AppleClient/Sources/Networking/URLSessionTransport.swift
+  Packages/AppleClient/Sources/Features/Home/HomeView.swift
+  Packages/AppleClient/Sources/Features/WeeklyPlan/WeeklyPlanView.swift
+  App/DaddyCoachApp.swift
+)
+for f in "${required_files[@]}"; do
+  test -f "$f" || { echo "missing $f"; exit 1; }
+done
+
+echo "== no committed xcodeproj =="
+if git ls-files | grep -q '\.xcodeproj'; then
+  echo "xcodeproj should not be tracked"
+  exit 1
+fi
+
+echo "== Core tests =="
+if command -v swift >/dev/null 2>&1; then
+  swift test --package-path Packages/Core
+else
+  echo "swift not installed"
+  exit 1
+fi
+
+echo "Linux validation finished"
