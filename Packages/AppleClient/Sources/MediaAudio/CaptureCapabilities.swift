@@ -63,14 +63,105 @@ public struct CoreSelectionCropper: SelectionCropping {
 
 public enum CaptureError: Error {
     case loadFailed
+    case cameraUnavailable
+}
+
+public final class CameraSessionController: NSObject, AVCapturePhotoCaptureDelegate {
+    public let session = AVCaptureSession()
+    private let output = AVCapturePhotoOutput()
+    private let queue = DispatchQueue(label: "dc.camera.session")
+    private var continuation: CheckedContinuation<Data, Error>?
+
+    public override init() {
+        super.init()
+    }
+
+    public func configure() throws {
+        session.beginConfiguration()
+        session.sessionPreset = .photo
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+                ?? AVCaptureDevice.default(for: .video)
+        else {
+            session.commitConfiguration()
+            throw CaptureError.cameraUnavailable
+        }
+        let input = try AVCaptureDeviceInput(device: device)
+        if session.canAddInput(input) { session.addInput(input) }
+        if session.canAddOutput(output) { session.addOutput(output) }
+        session.commitConfiguration()
+    }
+
+    public func start() {
+        queue.async { [weak self] in
+            guard let self, !self.session.isRunning else { return }
+            self.session.startRunning()
+        }
+    }
+
+    public func stop() {
+        queue.async { [weak self] in
+            guard let self, self.session.isRunning else { return }
+            self.session.stopRunning()
+        }
+    }
+
+    public func capturePhoto() async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            let settings = AVCapturePhotoSettings()
+            output.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    public func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        if let error {
+            continuation?.resume(throwing: error)
+            continuation = nil
+            return
+        }
+        guard let data = photo.fileDataRepresentation() else {
+            continuation?.resume(throwing: CaptureError.loadFailed)
+            continuation = nil
+            return
+        }
+        continuation?.resume(returning: data)
+        continuation = nil
+    }
 }
 
 public struct CameraPreviewHost: UIViewRepresentable {
-    public init() {}
-    public func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    public var session: AVCaptureSession?
+
+    public init(session: AVCaptureSession? = nil) {
+        self.session = session
+    }
+
+    public func makeUIView(context: Context) -> PreviewView {
+        let view = PreviewView()
         view.backgroundColor = .black
+        view.previewLayer.videoGravity = .resizeAspectFill
+        view.previewLayer.session = session
         return view
     }
-    public func updateUIView(_ uiView: UIView, context: Context) {}
+
+    public func updateUIView(_ uiView: PreviewView, context: Context) {
+        uiView.previewLayer.session = session
+        if let connection = uiView.previewLayer.connection, connection.isVideoOrientationSupported {
+            connection.videoOrientation = currentOrientation()
+        }
+    }
+
+    private func currentOrientation() -> AVCaptureVideoOrientation {
+        switch UIDevice.current.orientation {
+        case .landscapeLeft: return .landscapeRight
+        case .landscapeRight: return .landscapeLeft
+        case .portraitUpsideDown: return .portraitUpsideDown
+        default: return .portrait
+        }
+    }
+
+    public final class PreviewView: UIView {
+        public override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+        public var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    }
 }

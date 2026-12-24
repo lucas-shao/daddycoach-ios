@@ -206,6 +206,36 @@ public struct ActivityTypeDTO: Codable, Sendable, Hashable {
     public var isPreset: Bool
     public var isActive: Bool
     public var version: Int
+
+    public init(
+        id: String,
+        code: String,
+        name: String,
+        category: String,
+        iconKey: String,
+        metricType: String,
+        unit: String?,
+        pbEnabled: Bool,
+        softLimit: Int?,
+        hardLimit: Int?,
+        isPreset: Bool,
+        isActive: Bool,
+        version: Int
+    ) {
+        self.id = id
+        self.code = code
+        self.name = name
+        self.category = category
+        self.iconKey = iconKey
+        self.metricType = metricType
+        self.unit = unit
+        self.pbEnabled = pbEnabled
+        self.softLimit = softLimit
+        self.hardLimit = hardLimit
+        self.isPreset = isPreset
+        self.isActive = isActive
+        self.version = version
+    }
 }
 
 public struct CreateActivityTypeRequest: Codable, Sendable {

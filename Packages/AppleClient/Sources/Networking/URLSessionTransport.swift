@@ -1,3 +1,4 @@
+import Algorithms
 import Domain
 import Foundation
 import Wire
@@ -58,7 +59,9 @@ public actor MediaPlaybackService {
 
     /// 硬契约 3：播放前必须 POST /media/{id}/playback，签名 URL 只留内存。
     public func playback(mediaId: String) async throws -> MediaPlaybackDTO {
-        if let cached = memoryTickets[mediaId] {
+        if let cached = memoryTickets[mediaId],
+           let expiry = PlaybackCachePolicy.parseExpiresAt(cached.expiresAt),
+           PlaybackCachePolicy.isFresh(expiresAt: expiry, now: Date()) {
             return cached
         }
         let delivery = try await client.send(Endpoints.mediaPlayback(id: mediaId), idempotencyKey: UUID().uuidString)
@@ -67,6 +70,28 @@ public actor MediaPlaybackService {
         }
         memoryTickets[mediaId] = dto
         return dto
+    }
+
+    public func downloadPlayback(mediaId: String, deviceToken: String?) async throws -> Data {
+        let ticket = try await playback(mediaId: mediaId)
+        guard let url = URL(string: ticket.playbackURL) else {
+            throw APIError.transport("invalid playback url")
+        }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let deviceToken, !deviceToken.isEmpty {
+            request.setValue(APIContract.bearer(deviceToken), forHTTPHeaderField: APIContract.authorizationHeader)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 403 || status == 410 {
+            memoryTickets.removeValue(forKey: mediaId)
+            throw APIError.http(status: status, code: status == 410 ? "MEDIA_EXPIRED" : "MEDIA_NOT_ACCESSIBLE", message: "留言暂时播不了", payload: nil, requestId: nil)
+        }
+        guard (200..<300).contains(status) else {
+            throw APIError.transport("playback download failed")
+        }
+        return data
     }
 
     public func clear() {

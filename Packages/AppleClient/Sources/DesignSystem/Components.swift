@@ -205,6 +205,8 @@ public struct DadNoteCard: View {
     public var unread: Bool
     public var transcriptAvailable: Bool?
     public var transcript: String?
+    public var isPlaying: Bool
+    public var progress: Double
     public var onPlay: () -> Void
 
     @State private var expanded = false
@@ -217,6 +219,8 @@ public struct DadNoteCard: View {
         unread: Bool,
         transcriptAvailable: Bool?,
         transcript: String?,
+        isPlaying: Bool = false,
+        progress: Double = 0,
         onPlay: @escaping () -> Void
     ) {
         self.title = title
@@ -226,6 +230,8 @@ public struct DadNoteCard: View {
         self.unread = unread
         self.transcriptAvailable = transcriptAvailable
         self.transcript = transcript
+        self.isPlaying = isPlaying
+        self.progress = progress
         self.onPlay = onPlay
     }
 
@@ -249,13 +255,24 @@ public struct DadNoteCard: View {
                 if hasAudio {
                     Button(action: onPlay) {
                         HStack(spacing: 12) {
-                            Image(systemName: "play.fill")
+                            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                                 .frame(width: DesignTokens.Touch.notePlay, height: DesignTokens.Touch.notePlay)
                                 .background(DesignTokens.ColorToken.dad)
                                 .foregroundStyle(.white)
                                 .clipShape(Circle())
-                            Text(durationSec.map { "\(Int($0.rounded())) 秒" } ?? "播放留言")
-                                .foregroundStyle(DesignTokens.ColorToken.dad)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(isPlaying ? "暂停" : (durationSec.map { "\(Int($0.rounded())) 秒" } ?? "播放留言"))
+                                    .foregroundStyle(DesignTokens.ColorToken.dad)
+                                GeometryReader { proxy in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(DesignTokens.ColorToken.amberFill)
+                                        Capsule()
+                                            .fill(DesignTokens.ColorToken.dad)
+                                            .frame(width: proxy.size.width * CGFloat(min(max(progress, 0), 1)))
+                                    }
+                                }
+                                .frame(height: 6)
+                            }
                             Spacer()
                         }
                     }

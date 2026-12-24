@@ -242,6 +242,44 @@ public enum Endpoints {
         Endpoint(method: HTTPMethod.delete, path: "/media/\(id)")
     }
 
+    public static func uploadMedia(purpose: String, file: Data, filename: String, mimeType: String) -> Endpoint<MediaUploadDTO> {
+        let form = MultipartForm(
+            fields: [("purpose", purpose)],
+            files: [("file", filename, mimeType, file)]
+        )
+        return Endpoint(
+            method: HTTPMethod.post,
+            path: "/media/uploads",
+            body: form.encode(),
+            contentType: form.contentType
+        )
+    }
+
+    public static func uploadIncompleteVoice(file: Data, filename: String = "reason.m4a") -> Endpoint<IncompleteVoiceDTO> {
+        let form = MultipartForm(
+            files: [("file", filename, "audio/mp4", file)]
+        )
+        return Endpoint(
+            method: HTTPMethod.post,
+            path: "/incomplete-reasons/voices",
+            body: form.encode(),
+            contentType: form.contentType
+        )
+    }
+
+    public static func createRecognition(metaJSON: Data) -> Endpoint<RecognitionAcceptedDTO> {
+        let form = MultipartForm(
+            fields: [("meta", String(data: metaJSON, encoding: .utf8) ?? "{}")]
+        )
+        return Endpoint(
+            method: HTTPMethod.post,
+            path: "/recognitions",
+            body: form.encode(),
+            preferAsync: true,
+            contentType: form.contentType
+        )
+    }
+
     /// 硬契约 3：播放必须先 POST /media/{id}/playback。
     public static func mediaPlayback(id: String) -> Endpoint<MediaPlaybackDTO> {
         Endpoint(method: HTTPMethod.post, path: "/media/\(id)/playback", body: Data("{}".utf8))

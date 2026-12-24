@@ -1,0 +1,58 @@
+import Foundation
+
+public final class MediaFileStore: @unchecked Sendable {
+    public let root: URL
+
+    public init(root: URL? = nil) {
+        if let root {
+            self.root = root
+        } else {
+            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            self.root = base.appendingPathComponent("DaddyCoach/Media", isDirectory: true)
+        }
+        try? FileManager.default.createDirectory(at: self.root, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var mutable = self.root
+        try? mutable.setResourceValues(values)
+    }
+
+    public func save(data: Data, name: String) throws -> String {
+        let url = root.appendingPathComponent(name)
+        let temp = root.appendingPathComponent(".\(name).tmp")
+        try data.write(to: temp, options: .atomic)
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+        try FileManager.default.moveItem(at: temp, to: url)
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.complete],
+            ofItemAtPath: url.path
+        )
+        return name
+    }
+
+    public func load(relativePath: String) throws -> Data {
+        try Data(contentsOf: root.appendingPathComponent(relativePath))
+    }
+
+    public func url(relativePath: String) -> URL {
+        root.appendingPathComponent(relativePath)
+    }
+
+    public func delete(relativePath: String) {
+        try? FileManager.default.removeItem(at: root.appendingPathComponent(relativePath))
+    }
+
+    public func cachePlayback(mediaId: String, data: Data) throws -> URL {
+        let name = "play-\(mediaId).m4a"
+        _ = try save(data: data, name: name)
+        return url(relativePath: name)
+    }
+
+    public func cachedPlaybackURL(mediaId: String) -> URL? {
+        let url = url(relativePath: "play-\(mediaId).m4a")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+}

@@ -22,6 +22,7 @@ public actor SwiftDataOutboxStore {
             existing.state = item.state
             existing.jobId = item.jobId
             existing.lastErrorCode = item.lastErrorCode
+            existing.uploadedMediaId = item.uploadedMediaId
         } else {
             modelContext.insert(OutboxItemRecord(from: item))
         }

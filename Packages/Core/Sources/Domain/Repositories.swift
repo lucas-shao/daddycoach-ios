@@ -54,6 +54,7 @@ public struct OutboxRecord: Hashable, Sendable, Codable {
     public var state: String
     public var jobId: String?
     public var lastErrorCode: String?
+    public var uploadedMediaId: String?
 
     public init(
         id: String,
@@ -70,7 +71,8 @@ public struct OutboxRecord: Hashable, Sendable, Codable {
         nextRetryAt: Date?,
         state: String,
         jobId: String?,
-        lastErrorCode: String?
+        lastErrorCode: String?,
+        uploadedMediaId: String? = nil
     ) {
         self.id = id
         self.generation = generation
@@ -87,6 +89,7 @@ public struct OutboxRecord: Hashable, Sendable, Codable {
         self.state = state
         self.jobId = jobId
         self.lastErrorCode = lastErrorCode
+        self.uploadedMediaId = uploadedMediaId
     }
 }
 
@@ -101,6 +104,7 @@ public struct HTTPRequest: Sendable {
     public var headers: [String: String]
     public var body: Data?
     public var timeout: TimeInterval
+    public var contentType: String?
 
     public init(
         method: String,
@@ -108,7 +112,8 @@ public struct HTTPRequest: Sendable {
         query: [String: String] = [:],
         headers: [String: String] = [:],
         body: Data? = nil,
-        timeout: TimeInterval = 30
+        timeout: TimeInterval = 30,
+        contentType: String? = nil
     ) {
         self.method = method
         self.path = path
@@ -116,6 +121,7 @@ public struct HTTPRequest: Sendable {
         self.headers = headers
         self.body = body
         self.timeout = timeout
+        self.contentType = contentType
     }
 }
 

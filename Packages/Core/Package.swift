@@ -25,7 +25,7 @@ let package = Package(
         ),
         .target(
             name: "Algorithms",
-            dependencies: ["Domain"],
+            dependencies: ["Domain", "Wire"],
             path: "Sources/Algorithms"
         ),
         .testTarget(

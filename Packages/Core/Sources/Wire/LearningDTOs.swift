@@ -109,6 +109,22 @@ public struct OptionalAssignedItemDTO: Codable, Sendable {
     public var started: Bool
     public var completed: Bool
     public var explained: Bool
+
+    public init(
+        planItemId: String,
+        activityTypeId: String,
+        name: String,
+        started: Bool,
+        completed: Bool,
+        explained: Bool
+    ) {
+        self.planItemId = planItemId
+        self.activityTypeId = activityTypeId
+        self.name = name
+        self.started = started
+        self.completed = completed
+        self.explained = explained
+    }
 }
 
 public struct DailyOptionalAssignmentDTO: Codable, Sendable {
@@ -122,6 +138,30 @@ public struct DailyOptionalAssignmentDTO: Codable, Sendable {
     public var locked: Bool
     public var version: Int
     public var replacementHistory: [ReplacementHistoryDTO]
+
+    public init(
+        id: String,
+        businessDate: BusinessDate,
+        assignedItems: [OptionalAssignedItemDTO],
+        swapRemaining: Int,
+        swapUsed: Bool,
+        canSwap: Bool,
+        noCandidateReason: String?,
+        locked: Bool,
+        version: Int,
+        replacementHistory: [ReplacementHistoryDTO]
+    ) {
+        self.id = id
+        self.businessDate = businessDate
+        self.assignedItems = assignedItems
+        self.swapRemaining = swapRemaining
+        self.swapUsed = swapUsed
+        self.canSwap = canSwap
+        self.noCandidateReason = noCandidateReason
+        self.locked = locked
+        self.version = version
+        self.replacementHistory = replacementHistory
+    }
 }
 
 public struct AssignmentActionRequest: Codable, Sendable {
@@ -167,11 +207,22 @@ public struct RecognitionRegionMeta: Codable, Sendable {
     public var order: Int
     public var mediaId: String
     public var normalizedPath: [[Double]]?
+
+    public init(order: Int, mediaId: String, normalizedPath: [[Double]]? = nil) {
+        self.order = order
+        self.mediaId = mediaId
+        self.normalizedPath = normalizedPath
+    }
 }
 
 public struct RecognitionMeta: Codable, Sendable {
     public var subject: String
     public var regions: [RecognitionRegionMeta]
+
+    public init(subject: String, regions: [RecognitionRegionMeta]) {
+        self.subject = subject
+        self.regions = regions
+    }
 }
 
 public struct RecognitionAcceptedDTO: Codable, Sendable {

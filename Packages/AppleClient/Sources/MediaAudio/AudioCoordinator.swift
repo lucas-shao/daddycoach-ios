@@ -12,12 +12,30 @@ public protocol AudioSessionControlling: AnyObject {
     func release(token: UUID)
 }
 
+public struct PlaybackProgress: Sendable, Equatable {
+    public var current: Double
+    public var duration: Double
+    public var isPlaying: Bool
+    public var mediaId: String?
+
+    public init(current: Double = 0, duration: Double = 0, isPlaying: Bool = false, mediaId: String? = nil) {
+        self.current = current
+        self.duration = duration
+        self.isPlaying = isPlaying
+        self.mediaId = mediaId
+    }
+}
+
 public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     public private(set) var occupancy: AudioOccupancy = .idle
     private var token = UUID()
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
     public private(set) var lastRecordingURL: URL?
+    public var onPlaybackFinished: (() -> Void)?
+    public var onRecordingFinished: (() -> Void)?
+    private var meterTimer: Timer?
+    public var onMeter: ((Float, TimeInterval) -> Void)?
 
     public override init() {
         super.init()
@@ -25,6 +43,12 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
             self,
             selector: #selector(handleInterruption),
             name: AVAudioSession.interruptionNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleRouteChange),
+            name: AVAudioSession.routeChangeNotification,
             object: nil
         )
     }
@@ -37,6 +61,10 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
         }
     }
 
+    public func micPermissionDenied() -> Bool {
+        AVAudioApplication.shared.recordPermission == .denied
+    }
+
     public func beginRecording() throws {
         try stopAll()
         let session = AVAudioSession.sharedInstance()
@@ -46,7 +74,7 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
         token = UUID()
     }
 
-    public func startAACRecording() throws -> URL {
+    public func startAACRecording(maxDuration: TimeInterval = 30) throws -> URL {
         try beginRecording()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("dc-\(UUID().uuidString).m4a")
         let settings: [String: Any] = [
@@ -60,13 +88,16 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
         recorder.delegate = self
         recorder.isMeteringEnabled = true
         recorder.prepareToRecord()
-        recorder.record(forDuration: 30)
+        recorder.record(forDuration: maxDuration)
         self.recorder = recorder
         lastRecordingURL = url
+        startMetering()
         return url
     }
 
     public func stopRecording() {
+        meterTimer?.invalidate()
+        meterTimer = nil
         recorder?.stop()
         recorder = nil
         occupancy = .idle
@@ -90,6 +121,39 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
         player?.play()
     }
 
+    public func playData(_ data: Data) throws {
+        try beginPlayback()
+        player = try AVAudioPlayer(data: data)
+        player?.delegate = self
+        player?.prepareToPlay()
+        player?.play()
+    }
+
+    public func pausePlayback() {
+        player?.pause()
+    }
+
+    public func resumePlayback() {
+        player?.play()
+    }
+
+    public func stopPlayback() {
+        player?.stop()
+        player = nil
+        if occupancy == .playback || occupancy == .dadVoice {
+            occupancy = .idle
+        }
+    }
+
+    public func playbackProgress(mediaId: String?) -> PlaybackProgress {
+        PlaybackProgress(
+            current: player?.currentTime ?? 0,
+            duration: player?.duration ?? 0,
+            isPlaying: player?.isPlaying ?? false,
+            mediaId: mediaId
+        )
+    }
+
     public func release(token: UUID) {
         guard token == self.token else { return }
         try? stopAll()
@@ -97,7 +161,29 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
 
     public func currentToken() -> UUID { token }
 
+    public func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
+        meterTimer?.invalidate()
+        occupancy = .idle
+        onRecordingFinished?()
+    }
+
+    public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        occupancy = .idle
+        onPlaybackFinished?()
+    }
+
+    private func startMetering() {
+        meterTimer?.invalidate()
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self, let recorder = self.recorder else { return }
+            recorder.updateMeters()
+            self.onMeter?(recorder.averagePower(forChannel: 0), recorder.currentTime)
+        }
+    }
+
     private func stopAll() throws {
+        meterTimer?.invalidate()
+        meterTimer = nil
         recorder?.stop()
         player?.stop()
         recorder = nil
@@ -109,5 +195,13 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
         recorder?.stop()
         player?.pause()
         occupancy = .idle
+    }
+
+    @objc private func handleRouteChange(_ notification: Notification) {
+        guard let info = notification.userInfo,
+              let reason = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+        else { return }
+        player?.pause()
     }
 }
