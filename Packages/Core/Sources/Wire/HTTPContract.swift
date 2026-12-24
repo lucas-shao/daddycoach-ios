@@ -37,6 +37,7 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
     public var parentVerificationToken: String?
     public var preferAsync: Bool
     public var extraHeaders: [String: String]
+    public var contentType: String?
 
     public init(
         method: String,
@@ -46,7 +47,8 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
         requiresAuth: Bool = true,
         parentVerificationToken: String? = nil,
         preferAsync: Bool = false,
-        extraHeaders: [String: String] = [:]
+        extraHeaders: [String: String] = [:],
+        contentType: String? = nil
     ) {
         self.method = method
         self.path = path
@@ -56,6 +58,7 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
         self.parentVerificationToken = parentVerificationToken
         self.preferAsync = preferAsync
         self.extraHeaders = extraHeaders
+        self.contentType = contentType
     }
 }
 
@@ -68,7 +71,7 @@ public enum RequestFactory {
     ) -> HTTPRequest {
         var headers: [String: String] = [
             "Accept": "application/json",
-            "Content-Type": "application/json"
+            "Content-Type": endpoint.contentType ?? "application/json"
         ]
         headers.merge(endpoint.extraHeaders) { _, new in new }
 
@@ -94,7 +97,8 @@ public enum RequestFactory {
             path: endpoint.path,
             query: endpoint.query,
             headers: headers,
-            body: endpoint.body
+            body: endpoint.body,
+            contentType: endpoint.contentType
         )
     }
 }

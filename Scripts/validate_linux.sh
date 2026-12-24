@@ -62,14 +62,26 @@ required_files=(
   Packages/Core/Sources/Domain/BusinessDate.swift
   Packages/Core/Sources/Wire/HTTPContract.swift
   Packages/Core/Sources/Algorithms/OutboxStateMachine.swift
+  Packages/Core/Sources/Algorithms/OutboxScheduler.swift
   Packages/Core/Sources/Algorithms/WordAligner.swift
   Packages/Core/Sources/Algorithms/SelectionPolicy.swift
+  Packages/Core/Sources/Algorithms/ImageGeometry.swift
+  Packages/Core/Sources/Algorithms/MathTutorStateMachine.swift
+  Packages/Core/Sources/Algorithms/HomeLoopPolicies.swift
+  Packages/Core/Sources/Wire/MultipartForm.swift
   Packages/AppleClient/Package.swift
   Packages/AppleClient/Sources/DesignSystem/DesignTokens.swift
   Packages/AppleClient/Sources/Persistence/SwiftDataModels.swift
+  Packages/AppleClient/Sources/Persistence/MediaFileStore.swift
   Packages/AppleClient/Sources/Networking/URLSessionTransport.swift
   Packages/AppleClient/Sources/Features/Home/HomeView.swift
   Packages/AppleClient/Sources/Features/WeeklyPlan/WeeklyPlanView.swift
+  Packages/AppleClient/Sources/Features/Activity/RecordViews.swift
+  Packages/AppleClient/Sources/Features/Reason/IncompleteReasonView.swift
+  Packages/AppleClient/Sources/Features/Celebration/CelebrationView.swift
+  Packages/AppleClient/Sources/Features/Capture/CaptureFlowView.swift
+  Packages/AppleClient/Sources/Features/Math/MathViews.swift
+  Packages/AppleClient/Sources/MediaAudio/ImageCropper.swift
   App/DaddyCoachApp.swift
 )
 for f in "${required_files[@]}"; do

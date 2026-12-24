@@ -18,6 +18,9 @@ public struct HomeView: View {
                     if let banner = session.banner {
                         DCDegradedBanner(banner)
                     }
+                    if session.pendingOutboxCount > 0 {
+                        DCDegradedBanner("\(ProductCopy.waitingSync) · \(session.pendingOutboxCount) 条")
+                    }
                     if wide {
                         HStack(alignment: .top, spacing: DesignTokens.Space.columnGap) {
                             greetingColumn
@@ -50,6 +53,9 @@ public struct HomeView: View {
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
         .navigationBarHidden(true)
         .refreshable {
+            await session.refreshHome()
+        }
+        .task {
             await session.refreshHome()
         }
     }
@@ -105,6 +111,8 @@ public struct HomeView: View {
                     unread: note.readAt == nil,
                     transcriptAvailable: note.transcriptAvailable,
                     transcript: note.transcript,
+                    isPlaying: session.playback.isPlaying && session.playback.mediaId == note.audioMediaId,
+                    progress: session.playback.duration == 0 ? 0 : session.playback.current / session.playback.duration,
                     onPlay: { Task { await session.playDadNote() } }
                 )
             }
@@ -142,20 +150,45 @@ public struct HomeView: View {
                     ForEach(session.home?.plan.optional ?? [], id: \.planItemId) { item in
                         planRow(item, choice: true)
                     }
-                    if session.home?.optionalAssignment?.swapUsed == true {
-                        Text(ProductCopy.swapUsed)
-                            .font(DesignTokens.FontToken.caption)
-                            .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    } else {
-                        Button("换一换 · 今天还可以换 1 次") {
-                            session.banner = "换一换会在联网后向服务器确认"
-                        }
-                        .font(DesignTokens.FontToken.caption)
-                        .dcMinTouch()
-                    }
+                    swapRow
                 }
             }
         }
+    }
+
+    private var swapRow: some View {
+        Group {
+            if session.explainedSuccessVisible || session.home?.plan.optional.contains(where: \.explained) == true {
+                Text("舞蹈已经说明原因，今天不再换")
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.secondary)
+                    .opacity(session.home?.plan.optional.contains(where: \.explained) == true ? 1 : 0)
+            } else if session.optionalAssignment?.swapUsed == true || session.home?.optionalAssignment?.swapUsed == true {
+                HStack {
+                    Text(ProductCopy.swapUsed)
+                    Spacer()
+                    if let note = session.lastSwapNote {
+                        Text(note)
+                    }
+                }
+                .font(DesignTokens.FontToken.caption)
+                .foregroundStyle(DesignTokens.ColorToken.secondary)
+            } else if canShowSwap {
+                Button("换一换 · 今天还可以换 1 次") {
+                    Task { await session.swapOptional() }
+                }
+                .font(DesignTokens.FontToken.caption)
+                .foregroundStyle(DesignTokens.ColorToken.choiceStrong)
+                .dcMinTouch()
+            }
+        }
+    }
+
+    private var canShowSwap: Bool {
+        guard let item = session.home?.plan.optional.first else { return false }
+        if item.status == "completed" || item.explained { return false }
+        if session.optionalAssignment?.assignedItems.first?.started == true { return false }
+        return true
     }
 
     private var challengeCard: some View {
@@ -169,9 +202,11 @@ public struct HomeView: View {
                 }
                 Text("这道题，今天换个样子再试试")
                     .font(DesignTokens.FontToken.body)
-                Text("知识点：先求总量，再平均分")
-                    .font(DesignTokens.FontToken.caption)
-                    .foregroundStyle(DesignTokens.ColorToken.secondary)
+                if let challenge = session.home?.challenge {
+                    Text("巩固中  \(challenge.completed)/\(max(challenge.total, 1))")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.secondary)
+                }
                 DCButton("想挑战就试试", kind: .secondary) { session.navigate(.dailyChallenge) }
             }
         }
@@ -191,7 +226,7 @@ public struct HomeView: View {
                                 .foregroundStyle(DesignTokens.ColorToken.secondary)
                             HStack {
                                 Button("修改") { session.overlay = .incompleteReason(.allRemaining) }
-                                Button("撤回") { session.explainedSuccessVisible = false }
+                                Button("撤回") { Task { await session.withdrawIncompleteReason() } }
                             }
                         }
                     }
@@ -236,26 +271,36 @@ public struct HomeView: View {
             } else if item.code == "math" {
                 session.navigate(.mathEntry)
             } else {
+                if choice {
+                    Task { await session.startOptionalIfNeeded(planItemId: item.planItemId) }
+                }
                 session.navigate(.recordActivity(activityTypeId: item.activityTypeId, planItemId: item.planItemId, source: choice ? .optional : .plan))
             }
         } label: {
             HStack {
                 Image(systemName: item.status == "completed" ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(item.status == "completed" ? DesignTokens.ColorToken.mustBlue : DesignTokens.ColorToken.secondary)
-                Text(item.name).font(DesignTokens.FontToken.body).foregroundStyle(DesignTokens.ColorToken.ink)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.name).font(DesignTokens.FontToken.body).foregroundStyle(DesignTokens.ColorToken.ink)
+                    if choice {
+                        Text("从你的选择池抽到")
+                            .font(DesignTokens.FontToken.caption)
+                            .foregroundStyle(DesignTokens.ColorToken.secondary)
+                    }
+                }
                 if item.explained {
                     DCBadge(item.completedLater ? "后来完成了" : "已说明原因", tone: .amber)
                 }
                 Spacer()
-                if item.status != "completed" {
-                    Text(item.code == "english" ? "开始跟读" : "开始")
+                if item.status != "completed" && !item.explained {
+                    Text(actionTitle(item))
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .frame(height: 40)
                         .background(choice ? DesignTokens.ColorToken.choice : DesignTokens.ColorToken.mustBlue)
                         .clipShape(Capsule())
-                } else {
+                } else if item.status == "completed" {
                     Text("已完成").foregroundStyle(DesignTokens.ColorToken.secondary)
                 }
             }
@@ -269,6 +314,12 @@ public struct HomeView: View {
         }
         .buttonStyle(.plain)
         .dcMinTouch()
+    }
+
+    private func actionTitle(_ item: HomePlanItemDTO) -> String {
+        if item.code == "english" { return "开始跟读" }
+        if item.code == "math" { return "开始" }
+        return "开始"
     }
 
     private var avatar: some View {

@@ -30,6 +30,7 @@ public struct RootView: View {
             if session.isBound {
                 await session.refreshBootstrap()
                 await session.refreshHome()
+                await session.drainOutbox()
             }
         }
     }
@@ -63,31 +64,31 @@ public struct RootView: View {
         case .personalBestHistory:
             PlaceholderPage(title: "突破记录", subtitle: "只和自己比", route: route)
         case .wrongBook:
-            PlaceholderPage(title: "数学错题本", subtitle: "掌握进度", route: route)
+            WrongBookView(session: session)
         case .wrongBookDetail:
             PlaceholderPage(title: "错题详情", subtitle: "已解锁内容", route: route)
         case .settings:
             SettingsView(session: session)
         case .recordPicker:
             RecordPickerView(session: session)
-        case .recordActivity(_, _, let source):
-            RecordActivityView(session: session, source: source)
+        case .recordActivity(let activityTypeId, let planItemId, let source):
+            RecordActivityView(session: session, activityTypeId: activityTypeId, planItemId: planItemId, source: source)
         case .mathEntry:
             MathEntryView(session: session)
-        case .mathTutor:
-            MathTutorView(session: session)
-        case .mathPractice:
-            PlaceholderPage(title: "数学练习", subtitle: "统一判题", route: route)
+        case .mathTutor(let sessionId):
+            MathTutorView(session: session, sessionId: sessionId)
+        case .mathPractice(let variantId, let challengeId):
+            MathPracticeView(session: session, variantId: variantId, challengeId: challengeId)
         case .englishEntry:
             EnglishEntryView(session: session)
         case .englishPractice:
             PlaceholderPage(title: "英文跟读", subtitle: "听示范、录音、提交", route: route)
         case .capture(let subject):
-            CapturePlaceholderView(session: session, subject: subject)
+            CaptureFlowView(session: session, subject: subject)
         case .dailyChallenge, .dailyChallengeItem:
             ChallengeView(session: session)
-        case .incompleteReason:
-            IncompleteReasonView(session: session)
+        case .incompleteReason(let scope):
+            IncompleteReasonView(session: session, scope: scope)
         case .celebration, .checkInCelebration:
             CelebrationView(session: session)
         case .deviceCapabilityProbe:
@@ -98,8 +99,8 @@ public struct RootView: View {
     @ViewBuilder
     private func overlayView(_ route: OverlayRoute) -> some View {
         switch route {
-        case .incompleteReason:
-            IncompleteReasonView(session: session)
+        case .incompleteReason(let scope):
+            IncompleteReasonView(session: session, scope: scope)
         case .celebration, .checkInCelebration:
             CelebrationView(session: session)
         case .mathSwitchConfirm:
@@ -107,8 +108,8 @@ public struct RootView: View {
                 VStack(spacing: 16) {
                     Text(ProductCopy.mathSwitchConfirm)
                         .font(DesignTokens.FontToken.cardTitle)
-                    DCButton("换新题", action: { session.overlay = nil })
-                    DCButton("留在这道题", kind: .secondary, action: { session.overlay = nil })
+                    DCButton("换新题", action: { session.confirmMathSwitch() })
+                    DCButton("留在这道题", kind: .secondary, action: { session.cancelMathSwitch() })
                 }
             }
         case .parentVerification:

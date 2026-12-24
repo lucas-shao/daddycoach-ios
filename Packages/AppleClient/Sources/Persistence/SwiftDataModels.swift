@@ -32,6 +32,7 @@ public final class OutboxItemRecord {
     public var state: String
     public var jobId: String?
     public var lastErrorCode: String?
+    public var uploadedMediaId: String?
 
     public init(from record: OutboxRecord) {
         self.id = record.id
@@ -49,6 +50,7 @@ public final class OutboxItemRecord {
         self.state = record.state
         self.jobId = record.jobId
         self.lastErrorCode = record.lastErrorCode
+        self.uploadedMediaId = record.uploadedMediaId
     }
 
     public func asRecord() -> OutboxRecord {
@@ -67,7 +69,8 @@ public final class OutboxItemRecord {
             nextRetryAt: nextRetryAt,
             state: state,
             jobId: jobId,
-            lastErrorCode: lastErrorCode
+            lastErrorCode: lastErrorCode,
+            uploadedMediaId: uploadedMediaId
         )
     }
 }

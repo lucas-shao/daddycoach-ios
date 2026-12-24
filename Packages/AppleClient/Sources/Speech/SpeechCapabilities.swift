@@ -10,6 +10,7 @@ public protocol SpeechLeading: AnyObject {
 public protocol OnDeviceRecognizing: AnyObject {
     func isOnDeviceAvailable(locale: String) -> Bool
     func recognizeFile(url: URL, locale: String) async throws -> String
+    func requestAuthorization() async -> Bool
 }
 
 public final class SystemSpeechLeader: NSObject, SpeechLeading, AVSpeechSynthesizerDelegate {
@@ -41,12 +42,25 @@ public final class SystemSpeechLeader: NSObject, SpeechLeading, AVSpeechSynthesi
     }
 }
 
-public final class SystemOnDeviceRecognizer: OnDeviceRecognizing {
-    public init() {}
+public final class SystemOnDeviceRecognizer: NSObject, OnDeviceRecognizing {
+    private var audioEngine: AVAudioEngine?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    public private(set) var liveText: String = ""
+
+    public override init() { super.init() }
 
     public func isOnDeviceAvailable(locale: String) -> Bool {
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)) else { return false }
         return recognizer.isAvailable && recognizer.supportsOnDeviceRecognition
+    }
+
+    public func requestAuthorization() async -> Bool {
+        await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { status in
+                continuation.resume(returning: status == .authorized)
+            }
+        }
     }
 
     public func recognizeFile(url: URL, locale: String) async throws -> String {
@@ -69,8 +83,50 @@ public final class SystemOnDeviceRecognizer: OnDeviceRecognizing {
             }
         }
     }
+
+    /// B2：实时听写强制端侧，不生成可上传音频文件。
+    public func startLive(locale: String, onPartial: @escaping (String) -> Void) throws {
+        stopLive()
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)),
+              recognizer.supportsOnDeviceRecognition
+        else {
+            throw SpeechError.onDeviceUnavailable
+        }
+        let engine = AVAudioEngine()
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+        }
+        engine.prepare()
+        try engine.start()
+        liveText = ""
+        task = recognizer.recognitionTask(with: request) { [weak self] result, _ in
+            guard let result else { return }
+            let text = result.bestTranscription.formattedString
+            self?.liveText = text
+            onPartial(text)
+        }
+        audioEngine = engine
+        self.request = request
+    }
+
+    public func stopLive() -> String {
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioEngine?.stop()
+        request?.endAudio()
+        task?.cancel()
+        audioEngine = nil
+        request = nil
+        task = nil
+        return liveText
+    }
 }
 
 public enum SpeechError: Error {
     case onDeviceUnavailable
+    case permissionDenied
 }
