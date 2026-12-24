@@ -1,0 +1,614 @@
+import Domain
+import Foundation
+
+public struct CreateActivityRecordRequest: Codable, Sendable {
+    public var activityTypeId: String
+    public var value: Int?
+    public var completedAt: String
+    public var offline: Bool
+    public var outlierConfirmToken: String?
+    public var planItemId: String?
+
+    public init(
+        activityTypeId: String,
+        value: Int?,
+        completedAt: String,
+        offline: Bool,
+        outlierConfirmToken: String?,
+        planItemId: String?
+    ) {
+        self.activityTypeId = activityTypeId
+        self.value = value
+        self.completedAt = completedAt
+        self.offline = offline
+        self.outlierConfirmToken = outlierConfirmToken
+        self.planItemId = planItemId
+    }
+}
+
+public struct ActivityRecordDTO: Codable, Sendable {
+    public var id: String
+    public var activityTypeId: String
+    public var value: Int?
+    public var unit: String?
+    public var completedAt: String
+    public var businessDate: BusinessDate
+    public var source: String
+    public var isBreakthrough: Bool
+    public var version: Int
+}
+
+public struct PersonalBestDTO: Codable, Sendable {
+    public var bestValue: Int?
+    public var unit: String?
+    public var achievedAt: String?
+    public var recordId: String?
+}
+
+public struct BreakthroughEventDTO: Codable, Sendable {
+    public var id: String?
+    public var previousValue: Int
+    public var newValue: Int
+    public var delta: Int
+    public var achievedAt: String?
+}
+
+public struct CelebrationPhotoDTO: Codable, Sendable {
+    public var id: String
+    public var mediaId: String
+}
+
+public struct CelebrationDTO: Codable, Sendable {
+    public var eventId: String
+    public var photo: CelebrationPhotoDTO?
+    public var voiceClip: CelebrationPhotoDTO?
+    public var alsoCheckedIn: Bool
+}
+
+public struct AffectedTaskDTO: Codable, Sendable {
+    public var planItemId: String
+    public var status: String
+}
+
+public struct ActivityRecordResponse: Codable, Sendable {
+    public var record: ActivityRecordDTO
+    public var personalBest: PersonalBestDTO?
+    public var pbOutcome: String
+    public var breakthroughEvent: BreakthroughEventDTO?
+    public var checkIn: CheckInDTO?
+    public var affectedTasks: [AffectedTaskDTO]?
+    public var celebration: CelebrationDTO?
+}
+
+public struct PersonalBestItemDTO: Codable, Sendable {
+    public var activityTypeId: String
+    public var name: String
+    public var unit: String?
+    public var bestValue: Int?
+    public var achievedAt: String?
+    public var recordId: String?
+    public var recentEvents: [BreakthroughEventDTO]?
+}
+
+public struct CelebrationReceiptRequest: Codable, Sendable {
+    public var presented: Bool
+    public var played: Bool
+    public var skipped: Bool
+
+    public init(presented: Bool, played: Bool, skipped: Bool) {
+        self.presented = presented
+        self.played = played
+        self.skipped = skipped
+    }
+}
+
+public struct OptionalAssignedItemDTO: Codable, Sendable {
+    public var planItemId: String
+    public var activityTypeId: String
+    public var name: String
+    public var started: Bool
+    public var completed: Bool
+    public var explained: Bool
+}
+
+public struct DailyOptionalAssignmentDTO: Codable, Sendable {
+    public var id: String
+    public var businessDate: BusinessDate
+    public var assignedItems: [OptionalAssignedItemDTO]
+    public var swapRemaining: Int
+    public var swapUsed: Bool
+    public var canSwap: Bool
+    public var noCandidateReason: String?
+    public var locked: Bool
+    public var version: Int
+    public var replacementHistory: [ReplacementHistoryDTO]
+}
+
+public struct AssignmentActionRequest: Codable, Sendable {
+    public var planItemId: String
+    public var version: Int
+    public init(planItemId: String, version: Int) {
+        self.planItemId = planItemId
+        self.version = version
+    }
+}
+
+public struct DailyChallengeItemDTO: Codable, Sendable {
+    public var id: String
+    public var index: Int
+    public var total: Int
+    public var mistakeId: String?
+    public var variantId: String?
+    public var knowledgeTags: [String]
+    public var question: String
+    public var status: String
+    public var mastery: String?
+    public var correctStreak: Int?
+}
+
+public struct DailyChallengeListDTO: Codable, Sendable {
+    public var businessDate: BusinessDate
+    public var state: String
+    public var items: [DailyChallengeItemDTO]
+}
+
+public struct MistakeItemDTO: Codable, Sendable {
+    public var id: String
+    public var summary: String
+    public var tags: [String]
+    public var difficultyPoint: String?
+    public var archivedDate: BusinessDate
+    public var mastery: String
+    public var correctStreak: Int
+    public var lastPracticeAt: String?
+}
+
+public struct RecognitionRegionMeta: Codable, Sendable {
+    public var order: Int
+    public var mediaId: String
+    public var normalizedPath: [[Double]]?
+}
+
+public struct RecognitionMeta: Codable, Sendable {
+    public var subject: String
+    public var regions: [RecognitionRegionMeta]
+}
+
+public struct RecognitionAcceptedDTO: Codable, Sendable {
+    public var recognitionId: String
+    public var jobId: String
+    public var status: String?
+}
+
+public struct RecognitionRegionDTO: Codable, Sendable {
+    public var regionId: String
+    public var order: Int
+    public var text: String
+    public var confidence: Double?
+    public var uncertainTokens: [String]
+    public var warnings: [String]
+}
+
+public struct RecognitionDTO: Codable, Sendable {
+    public var id: String
+    public var subject: String
+    public var status: String
+    public var regions: [RecognitionRegionDTO]
+    public var ai: AIStatusDTO?
+}
+
+public struct ConfirmRecognitionRequest: Codable, Sendable {
+    public var subject: String
+    public var orderedText: String
+    public var edited: Bool
+
+    public init(subject: String, orderedText: String, edited: Bool) {
+        self.subject = subject
+        self.orderedText = orderedText
+        self.edited = edited
+    }
+}
+
+public struct CreateMathSessionRequest: Codable, Sendable {
+    public var recognitionId: String?
+    public var questionText: String?
+    public var replacesSessionId: String?
+    public var switchConfirmed: Bool?
+
+    public init(
+        recognitionId: String? = nil,
+        questionText: String? = nil,
+        replacesSessionId: String? = nil,
+        switchConfirmed: Bool? = nil
+    ) {
+        self.recognitionId = recognitionId
+        self.questionText = questionText
+        self.replacesSessionId = replacesSessionId
+        self.switchConfirmed = switchConfirmed
+    }
+}
+
+public struct MathSessionDTO: Codable, Sendable {
+    public var id: String
+    public var status: String
+    public var stage: String
+    public var questionText: String?
+    public var hintLevel: Int?
+    public var validAttempts: Int?
+    public var unlocked: Bool?
+    public var completedSteps: [String]?
+    public var version: Int
+}
+
+public struct MathOptionDTO: Codable, Sendable, Hashable {
+    public var id: String
+    public var text: String
+}
+
+public struct MathTurnDTO: Codable, Sendable {
+    public var stage: String
+    public var question: String
+    public var options: [MathOptionDTO]?
+    public var hintLevel: Int?
+    public var knowledgeTags: [String]?
+    public var confidence: Double?
+    public var allowedActions: [String]?
+    public var feedback: String?
+}
+
+public struct ReplacedSessionDTO: Codable, Sendable {
+    public var id: String
+    public var status: String
+    public var stage: String
+}
+
+public struct MathSessionResponse: Codable, Sendable {
+    public var session: MathSessionDTO
+    public var turn: MathTurnDTO?
+    public var ai: AIStatusDTO?
+    public var replacedSession: ReplacedSessionDTO?
+    public var checkIn: CheckInDTO?
+}
+
+public struct MathTurnRequest: Codable, Sendable {
+    public var version: Int
+    public var action: String
+    public var text: String?
+    public var optionId: String?
+    public var source: String?
+
+    public init(version: Int, action: String, text: String?, optionId: String?, source: String?) {
+        self.version = version
+        self.action = action
+        self.text = text
+        self.optionId = optionId
+        self.source = source
+    }
+
+    /// B2：语音问问确认后按文本提交，source = voice_on_device，绝不传原声。
+    public static func voiceAsk(version: Int, confirmedText: String) -> MathTurnRequest {
+        MathTurnRequest(
+            version: version,
+            action: MathTurnAction.ask.rawValue,
+            text: confirmedText,
+            optionId: nil,
+            source: MathTurnSource.voiceOnDevice.rawValue
+        )
+    }
+}
+
+public struct UnlockMathRequest: Codable, Sendable {
+    public var version: Int
+    public var intent: String
+    public init(version: Int, intent: String) {
+        self.version = version
+        self.intent = intent
+    }
+}
+
+public struct MathSolutionStepDTO: Codable, Sendable {
+    public var expression: String
+    public var reason: String
+    public var unit: String?
+}
+
+public struct MathSolutionDTO: Codable, Sendable {
+    public var problemRestate: String
+    public var steps: [MathSolutionStepDTO]
+    public var finalAnswer: String
+    public var unit: String?
+    public var check: String?
+}
+
+public struct UnlockMathResponse: Codable, Sendable {
+    public var unlocked: Bool
+    public var unlockReason: String?
+    public var solution: MathSolutionDTO?
+}
+
+public struct MathVariantDTO: Codable, Sendable {
+    public var id: String
+    public var question: String
+    public var unit: String?
+    public var optional: Bool?
+}
+
+public struct MathVariantsResponse: Codable, Sendable {
+    public var items: [MathVariantDTO]
+    public var ai: AIStatusDTO?
+}
+
+public struct DailyPracticeResponse: Codable, Sendable {
+    public var variant: MathVariantDTO
+}
+
+public struct VariantAttemptRequest: Codable, Sendable {
+    public var answer: String
+    public var hintUsed: Bool
+    public var challengeId: String?
+    public var submittedAt: String
+
+    public init(answer: String, hintUsed: Bool, challengeId: String?, submittedAt: String) {
+        self.answer = answer
+        self.hintUsed = hintUsed
+        self.challengeId = challengeId
+        self.submittedAt = submittedAt
+    }
+}
+
+public struct VariantAttemptDTO: Codable, Sendable {
+    public var id: String
+    public var attemptNo: Int
+    public var verdict: String
+    public var isFirstValid: Bool
+}
+
+public struct MasteryChangeDTO: Codable, Sendable {
+    public var mistakeId: String
+    public var before: String
+    public var after: String
+    public var correctStreak: Int
+}
+
+public struct ChallengeProgressDTO: Codable, Sendable {
+    public var id: String
+    public var status: String
+}
+
+public struct VariantAttemptResponse: Codable, Sendable {
+    public var attempt: VariantAttemptDTO
+    public var feedback: String?
+    public var unitIssue: Bool?
+    public var canViewSolution: Bool?
+    public var solution: MathSolutionDTO?
+    public var masteryChange: MasteryChangeDTO?
+    public var challenge: ChallengeProgressDTO?
+    public var checkIn: CheckInDTO?
+}
+
+public struct HintResponse: Codable, Sendable {
+    public var hint: String
+    public var hintUsed: Bool
+}
+
+public struct EnglishPhraseDTO: Codable, Sendable, Hashable {
+    public var id: String
+    public var text: String
+    public var meaning: String
+}
+
+public struct CreateEnglishSessionRequest: Codable, Sendable {
+    public var source: String
+    public var recognitionId: String?
+    public var phraseId: String?
+    public var text: String?
+
+    public init(source: String, recognitionId: String? = nil, phraseId: String? = nil, text: String? = nil) {
+        self.source = source
+        self.recognitionId = recognitionId
+        self.phraseId = phraseId
+        self.text = text
+    }
+}
+
+public struct EnglishSessionDTO: Codable, Sendable {
+    public var id: String
+    public var accent: String
+    public var confirmedText: String
+}
+
+public struct EnglishTargetDTO: Codable, Sendable {
+    public var id: String
+    public var order: Int
+    public var text: String
+    public var targetType: String
+    public var phonetic: String?
+}
+
+public struct EnglishSessionResponse: Codable, Sendable {
+    public var session: EnglishSessionDTO
+    public var targets: [EnglishTargetDTO]
+}
+
+public struct AlignmentPairDTO: Codable, Sendable {
+    public var target: String?
+    public var recognized: String?
+    public var confidence: Double?
+}
+
+public struct EnglishAttemptRequest: Codable, Sendable {
+    public var targetId: String
+    public var recordingMediaId: String
+    public var durationMs: Int
+    public var recognizedText: String
+    public var alignment: [AlignmentPairDTO]
+    public var wordConfidencesTrusted: Bool
+    public var accuracy: Int?
+
+    public init(
+        targetId: String,
+        recordingMediaId: String,
+        durationMs: Int,
+        recognizedText: String,
+        alignment: [AlignmentPairDTO],
+        wordConfidencesTrusted: Bool,
+        accuracy: Int?
+    ) {
+        self.targetId = targetId
+        self.recordingMediaId = recordingMediaId
+        self.durationMs = durationMs
+        self.recognizedText = recognizedText
+        self.alignment = alignment
+        self.wordConfidencesTrusted = wordConfidencesTrusted
+        self.accuracy = accuracy
+    }
+}
+
+public struct EnglishComparisonDTO: Codable, Sendable {
+    public var target: String
+    public var recognized: String?
+    public var match: Bool
+}
+
+public struct FocusWordDTO: Codable, Sendable {
+    public var word: String
+    public var position: Int
+    public var suggestion: String
+}
+
+public struct EnglishAttemptDTO: Codable, Sendable {
+    public var id: String
+    public var validity: String
+    public var accuracy: Int?
+    public var recognizedText: String?
+    public var comparison: [EnglishComparisonDTO]?
+    public var focusWords: [FocusWordDTO]?
+    public var feedback: String?
+}
+
+public struct EnglishAttemptResponse: Codable, Sendable {
+    public var attempt: EnglishAttemptDTO
+    public var countsTowardPlan: Bool
+    public var checkIn: CheckInDTO?
+    public var ai: AIStatusDTO?
+}
+
+public struct IncompleteVoiceDTO: Codable, Sendable {
+    public var mediaId: String
+    public var durationSec: Double
+}
+
+public struct CreateIncompleteReasonRequest: Codable, Sendable {
+    public var businessDate: BusinessDate
+    public var targetType: String
+    public var targetItemIds: [String]
+    public var voiceMediaId: String?
+    public var transcript: String?
+    public var reasonTag: String?
+    public var planVersion: Int
+    public var assignmentVersion: Int?
+    public var overwriteConfirmed: Bool
+
+    public init(
+        businessDate: BusinessDate,
+        targetType: String,
+        targetItemIds: [String],
+        voiceMediaId: String?,
+        transcript: String?,
+        reasonTag: String?,
+        planVersion: Int,
+        assignmentVersion: Int?,
+        overwriteConfirmed: Bool
+    ) {
+        self.businessDate = businessDate
+        self.targetType = targetType
+        self.targetItemIds = targetItemIds
+        self.voiceMediaId = voiceMediaId
+        self.transcript = transcript
+        self.reasonTag = reasonTag
+        self.planVersion = planVersion
+        self.assignmentVersion = assignmentVersion
+        self.overwriteConfirmed = overwriteConfirmed
+    }
+}
+
+public struct IncompleteReasonDTO: Codable, Sendable {
+    public var id: String
+    public var targetType: String
+    public var targetItemIds: [String]
+    public var status: String
+    public var version: Int
+}
+
+public struct IncompleteReasonResponse: Codable, Sendable {
+    public var reason: IncompleteReasonDTO
+    public var checkIn: CheckInDTO?
+    public var successMessage: String?
+
+    public var displayMessage: String {
+        ProductCopy.resolvedSuccessMessage(successMessage)
+    }
+}
+
+public struct DadNoteEnvelopeDTO: Codable, Sendable {
+    public var note: DadNoteDTO?
+    public var serverBusinessDate: BusinessDate?
+}
+
+public struct DadVoiceClipDTO: Codable, Sendable {
+    public var id: String
+    public var mediaId: String
+    public var scene: String
+    public var durationMs: Int
+    public var source: String
+    public var isActive: Bool
+    public var version: Int
+}
+
+public struct DadPhotoAssetsDTO: Codable, Sendable {
+    public var items: [DadPhotoDTO]
+    public var assetsVersion: Int
+}
+
+public struct DadVoiceClipsDTO: Codable, Sendable {
+    public var items: [DadVoiceClipDTO]
+    public var assetsVersion: Int
+}
+
+public struct MediaUploadDTO: Codable, Sendable {
+    public var mediaId: String
+    public var status: String
+    public var mediaType: String
+    public var expiresAt: String?
+}
+
+public struct MediaPlaybackDTO: Codable, Sendable {
+    public var url: String
+    public var audioUrl: String?
+    public var expiresAt: String
+    public var mediaType: String
+    public var durationSec: Double?
+
+    public var playbackURL: String { url.isEmpty ? (audioUrl ?? "") : url }
+}
+
+public struct JobFallbackDTO: Codable, Sendable {
+    public var action: String
+    public var message: String
+}
+
+public struct JobDTO: Codable, Sendable {
+    public var jobId: String
+    public var jobType: String
+    public var status: String
+    public var degraded: Bool
+    public var result: JSONValue?
+    public var failureReason: String?
+    public var fallback: JobFallbackDTO?
+    public var createdAt: String?
+    public var finishedAt: String?
+
+    public var isTerminal: Bool {
+        status == "succeeded" || status == "failed" || status == "timeout"
+    }
+}

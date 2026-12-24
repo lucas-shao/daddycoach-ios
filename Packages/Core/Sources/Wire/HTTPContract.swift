@@ -1,0 +1,201 @@
+import Domain
+import Foundation
+
+public enum HTTPMethod {
+    public static let get = "GET"
+    public static let post = "POST"
+    public static let put = "PUT"
+    public static let patch = "PATCH"
+    public static let delete = "DELETE"
+
+    public static func isWrite(_ method: String) -> Bool {
+        let upper = method.uppercased()
+        return upper == post || upper == put || upper == patch || upper == delete
+    }
+}
+
+public enum APIContract {
+    public static let baseURL = "https://daddycoach.me/api/v1"
+    public static let authorizationHeader = "Authorization"
+    public static let idempotencyHeader = "Idempotency-Key"
+    public static let parentVerificationHeader = "X-Parent-Verification"
+    public static let requestIdHeader = "X-Request-Id"
+    public static let preferHeader = "Prefer"
+    public static let preferRespondAsync = "respond-async"
+
+    public static func bearer(_ token: String) -> String {
+        "Bearer \(token)"
+    }
+}
+
+public struct Endpoint<Response: Decodable & Sendable>: Sendable {
+    public var method: String
+    public var path: String
+    public var query: [String: String]
+    public var body: Data?
+    public var requiresAuth: Bool
+    public var parentVerificationToken: String?
+    public var preferAsync: Bool
+    public var extraHeaders: [String: String]
+
+    public init(
+        method: String,
+        path: String,
+        query: [String: String] = [:],
+        body: Data? = nil,
+        requiresAuth: Bool = true,
+        parentVerificationToken: String? = nil,
+        preferAsync: Bool = false,
+        extraHeaders: [String: String] = [:]
+    ) {
+        self.method = method
+        self.path = path
+        self.query = query
+        self.body = body
+        self.requiresAuth = requiresAuth
+        self.parentVerificationToken = parentVerificationToken
+        self.preferAsync = preferAsync
+        self.extraHeaders = extraHeaders
+    }
+}
+
+public enum RequestFactory {
+    public static func make<T: Decodable & Sendable>(
+        endpoint: Endpoint<T>,
+        deviceToken: String?,
+        idempotencyKey: String?,
+        requestId: String? = nil
+    ) -> HTTPRequest {
+        var headers: [String: String] = [
+            "Accept": "application/json",
+            "Content-Type": "application/json"
+        ]
+        headers.merge(endpoint.extraHeaders) { _, new in new }
+
+        if endpoint.requiresAuth, let deviceToken, !deviceToken.isEmpty {
+            headers[APIContract.authorizationHeader] = APIContract.bearer(deviceToken)
+        }
+        if HTTPMethod.isWrite(endpoint.method) {
+            if let idempotencyKey, !idempotencyKey.isEmpty {
+                headers[APIContract.idempotencyHeader] = idempotencyKey
+            }
+        }
+        if let parent = endpoint.parentVerificationToken, !parent.isEmpty {
+            headers[APIContract.parentVerificationHeader] = parent
+        }
+        if let requestId {
+            headers[APIContract.requestIdHeader] = requestId
+        }
+        if endpoint.preferAsync {
+            headers[APIContract.preferHeader] = APIContract.preferRespondAsync
+        }
+        return HTTPRequest(
+            method: endpoint.method,
+            path: endpoint.path,
+            query: endpoint.query,
+            headers: headers,
+            body: endpoint.body
+        )
+    }
+}
+
+public enum APIError: Error, Sendable, Equatable {
+    case transport(String)
+    case decoding(String)
+    case http(status: Int, code: String, message: String, payload: APIErrorPayload?, requestId: String?)
+    case mathSwitchRequiresConfirm(message: String, requestId: String?)
+    case unauthenticated
+    case deviceRevoked
+    case missingIdempotencyKey
+}
+
+public enum ResponseDecoder {
+    public static func decode<T: Decodable & Sendable>(
+        _ type: T.Type,
+        response: HTTPResponse
+    ) throws -> Delivery<T> {
+        let decoder = JSONDecoder()
+        if response.statusCode == 202 {
+            let envelope = try decoder.decode(Envelope<JobTicket>.self, from: response.body)
+            guard let ticket = envelope.data else {
+                throw APIError.decoding("202 missing job ticket")
+            }
+            return .accepted(ticket)
+        }
+
+        if (200..<300).contains(response.statusCode) {
+            if response.body.isEmpty, let empty = EmptyData() as? T {
+                return .finished(empty)
+            }
+            let envelope = try decoder.decode(Envelope<T>.self, from: response.body)
+            if envelope.code != "OK" && envelope.code != "ok" {
+                throw APIError.http(
+                    status: response.statusCode,
+                    code: envelope.code,
+                    message: envelope.message,
+                    payload: nil,
+                    requestId: envelope.requestId
+                )
+            }
+            if let data = envelope.data {
+                return .finished(data)
+            }
+            if let empty = EmptyData() as? T {
+                return .finished(empty)
+            }
+            throw APIError.decoding("success envelope missing data")
+        }
+
+        let envelope = try? decoder.decode(Envelope<APIErrorPayload>.self, from: response.body)
+        let code = envelope?.code ?? "UNKNOWN"
+        let message = envelope?.message ?? "请求失败"
+        let payload = envelope?.data
+        let requestId = envelope?.requestId
+
+        if response.statusCode == 409, code == "STATE_CONFLICT", payload?.requiresConfirm == true {
+            throw APIError.mathSwitchRequiresConfirm(message: message, requestId: requestId)
+        }
+        if response.statusCode == 401 {
+            throw APIError.unauthenticated
+        }
+        if response.statusCode == 403, code == "DEVICE_REVOKED" {
+            throw APIError.deviceRevoked
+        }
+        throw APIError.http(
+            status: response.statusCode,
+            code: code,
+            message: message,
+            payload: payload,
+            requestId: requestId
+        )
+    }
+}
+
+public protocol APIClient: Sendable {
+    func send<T: Decodable & Sendable>(_ endpoint: Endpoint<T>, idempotencyKey: String?) async throws -> Delivery<T>
+}
+
+public actor DefaultAPIClient: APIClient {
+    private let transport: HTTPTransport
+    private let tokenProvider: @Sendable () -> String?
+
+    public init(transport: HTTPTransport, tokenProvider: @escaping @Sendable () -> String?) {
+        self.transport = transport
+        self.tokenProvider = tokenProvider
+    }
+
+    public func send<T: Decodable & Sendable>(_ endpoint: Endpoint<T>, idempotencyKey: String?) async throws -> Delivery<T> {
+        if HTTPMethod.isWrite(endpoint.method) {
+            guard let idempotencyKey, !idempotencyKey.isEmpty else {
+                throw APIError.missingIdempotencyKey
+            }
+        }
+        let request = RequestFactory.make(
+            endpoint: endpoint,
+            deviceToken: tokenProvider(),
+            idempotencyKey: idempotencyKey
+        )
+        let response = try await transport.send(request)
+        return try ResponseDecoder.decode(T.self, response: response)
+    }
+}

@@ -1,0 +1,34 @@
+# Xcode / XcodeGen
+*.xcodeproj
+App/Info.plist
+*.xcworkspace
+xcuserdata/
+DerivedData/
+*.xcuserstate
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# SwiftPM
+.build/
+.swiftpm/
+Packages/*/.build/
+Packages/*/.swiftpm/
+
+# macOS
+.DS_Store
+*.swp
+
+# Secrets / local
+.env
+*.pem
+Config/Local.xcconfig
+
+# Fastlane / CI artifacts
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+*.xcresult
