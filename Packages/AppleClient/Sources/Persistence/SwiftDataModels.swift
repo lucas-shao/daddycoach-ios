@@ -104,6 +104,23 @@ public final class MediaRefRecord {
 }
 
 @Model
+public final class IncompleteReasonSnapshotRecord {
+    @Attribute(.unique) public var reasonId: String
+    public var version: Int
+    public var status: String
+    public var targetItemIdsJSON: Data
+    public var updatedAt: Date
+
+    public init(reasonId: String, version: Int, status: String, targetItemIdsJSON: Data, updatedAt: Date = Date()) {
+        self.reasonId = reasonId
+        self.version = version
+        self.status = status
+        self.targetItemIdsJSON = targetItemIdsJSON
+        self.updatedAt = updatedAt
+    }
+}
+
+@Model
 public final class CelebrationReceiptRecord {
     @Attribute(.unique) public var eventId: String
     public var presented: Bool
@@ -125,6 +142,7 @@ public enum PersistenceSchema {
             OutboxItemRecord.self,
             JobLinkRecord.self,
             MediaRefRecord.self,
+            IncompleteReasonSnapshotRecord.self,
             CelebrationReceiptRecord.self
         ]
     }

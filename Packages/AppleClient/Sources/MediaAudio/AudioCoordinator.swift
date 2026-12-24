@@ -113,6 +113,30 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
         token = UUID()
     }
 
+    public func beginTTS() throws {
+        try stopAll()
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .spokenAudio)
+        try session.setActive(true)
+        occupancy = .tts
+        token = UUID()
+    }
+
+    public func beginDadVoice() throws {
+        try stopAll()
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .spokenAudio)
+        try session.setActive(true)
+        occupancy = .dadVoice
+        token = UUID()
+    }
+
+    public func finishTTS() {
+        if occupancy == .tts {
+            occupancy = .idle
+        }
+    }
+
     public func playLocal(url: URL) throws {
         try beginPlayback()
         player = try AVAudioPlayer(contentsOf: url)

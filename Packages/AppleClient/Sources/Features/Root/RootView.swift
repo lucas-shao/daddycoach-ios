@@ -65,8 +65,8 @@ public struct RootView: View {
             PlaceholderPage(title: "突破记录", subtitle: "只和自己比", route: route)
         case .wrongBook:
             WrongBookView(session: session)
-        case .wrongBookDetail:
-            PlaceholderPage(title: "错题详情", subtitle: "已解锁内容", route: route)
+        case .wrongBookDetail(let id):
+            WrongBookDetailView(session: session, mistakeId: id)
         case .settings:
             SettingsView(session: session)
         case .recordPicker:
@@ -81,8 +81,8 @@ public struct RootView: View {
             MathPracticeView(session: session, variantId: variantId, challengeId: challengeId)
         case .englishEntry:
             EnglishEntryView(session: session)
-        case .englishPractice:
-            PlaceholderPage(title: "英文跟读", subtitle: "听示范、录音、提交", route: route)
+        case .englishPractice(let sessionId):
+            EnglishPracticeView(session: session, sessionId: sessionId)
         case .capture(let subject):
             CaptureFlowView(session: session, subject: subject)
         case .dailyChallenge, .dailyChallengeItem:
@@ -114,6 +114,8 @@ public struct RootView: View {
             }
         case .parentVerification:
             ParentVerificationView(session: session)
+        case .timeAnomalyConfirm:
+            TimeAnomalyConfirmView(session: session)
         }
     }
 }
@@ -126,6 +128,7 @@ extension OverlayRoute: Identifiable {
         case .checkInCelebration: return "checkin"
         case .mathSwitchConfirm: return "switch"
         case .parentVerification: return "parent"
+        case .timeAnomalyConfirm: return "time-anomaly"
         }
     }
 }

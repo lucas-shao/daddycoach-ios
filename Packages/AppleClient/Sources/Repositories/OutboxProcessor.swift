@@ -12,6 +12,7 @@ public actor OutboxProcessor {
     private var running = false
     public private(set) var lastConflict: OutboxConflictPresentation?
     public var onMathSwitchConfirm: (@Sendable () -> Void)?
+    public var onTimeAnomalyConfirm: (@Sendable (APIErrorPayload, String) -> Void)?
 
     public init(
         store: OutboxStore,
@@ -48,6 +49,12 @@ public actor OutboxProcessor {
                 lastConflict = OutboxScheduler.presentation(status: 409, code: "STATE_CONFLICT")
                 onMathSwitchConfirm?()
                 try? store.upsert(record(from: current))
+            } catch APIError.timeAnomalyConfirmRequired(let payload, let message, _) {
+                current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: "TIME_ANOMALY_CONFIRM_REQUIRED"), now: clock.now())
+                lastConflict = OutboxScheduler.presentation(status: 422, code: "TIME_ANOMALY_CONFIRM_REQUIRED")
+                onTimeAnomalyConfirm?(payload, message)
+                try? store.upsert(record(from: current))
+                break
             } catch APIError.unauthenticated {
                 current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: "UNAUTHENTICATED"), now: clock.now())
                 try? store.upsert(record(from: current))
@@ -65,6 +72,10 @@ public actor OutboxProcessor {
                     current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: code), now: clock.now())
                     onMathSwitchConfirm?()
                     lastConflict = OutboxScheduler.presentation(status: status, code: code)
+                case .timeAnomalyConfirm:
+                    current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: code), now: clock.now())
+                    lastConflict = OutboxScheduler.presentation(status: status, code: code)
+                    onTimeAnomalyConfirm?(payload ?? APIErrorPayload(), lastConflict?.detail ?? TimeAnomalyPolicy.defaultMessage)
                 case .needsReview, .stopNoRetry, .mediaGone:
                     current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: code), now: clock.now())
                     lastConflict = OutboxScheduler.presentation(status: status, code: code)
@@ -73,6 +84,7 @@ public actor OutboxProcessor {
                 }
                 try? store.upsert(record(from: current))
                 if classified != .retryable { break }
+                if classified == .timeAnomalyConfirm { break }
             } catch {
                 current = OutboxStateMachine.reduce(item: current, event: .networkFailure, now: clock.now(), jitter: 0.2)
                 try? store.upsert(record(from: current))
@@ -83,6 +95,14 @@ public actor OutboxProcessor {
 
     public func loadItems() -> [OutboxItem] {
         ((try? store.loadAll()) ?? []).compactMap(item(from:))
+    }
+
+    public func setTimeAnomalyHandler(_ handler: @escaping @Sendable (APIErrorPayload, String) -> Void) {
+        onTimeAnomalyConfirm = handler
+    }
+
+    public func clearAll() throws {
+        try store.deleteAll()
     }
 
     private func send(_ current: OutboxItem, among items: [OutboxItem]) async throws {

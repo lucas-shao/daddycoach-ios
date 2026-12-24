@@ -60,6 +60,35 @@ public final class AppSession {
     public var variantFeedback: String?
     public var mistakes: [MistakeItemDTO] = []
     public var permissionGuide: String?
+    public var timeAnomalyState = TimeAnomalyState.idle
+    public var pendingActivityRequest: CreateActivityRecordRequest?
+    public var challengeList: DailyChallengeListDTO?
+    public var currentChallenge: DailyChallengeDetailDTO?
+    public var challengeFeedback: String?
+    public var challengeHint: String?
+    public var challengeDegraded = false
+    public var wrongBookFilter: WrongBookFilter = .review
+    public var wrongBookSubject: String? = "math"
+    public var mistakeDetail: MistakeDetailDTO?
+    public var mistakeImageData: Data?
+    public var englishPhrases: [EnglishPhraseDTO] = []
+    public var englishSession: EnglishSessionResponse?
+    public var englishTargetIndex = 0
+    public var englishSlow = false
+    public var englishSpokenOffset = 0
+    public var englishRecordingPath: String?
+    public var englishRecognizedText = ""
+    public var englishAlignment: AlignmentResult?
+    public var englishScore = EnglishScorePresentation(showsNumericScore: false, accuracy: nil, encouragement: "", wordTones: [])
+    public var englishFeedback: String?
+    public var englishAttemptCount = 0
+    public var isRecordingEnglish = false
+    public var reminderSettings: ReminderSettingsDTO?
+    public var storageOverview = LocalStorageOverview(mediaBytes: 0, audioFileCount: 0, imageFileCount: 0, pendingOutboxCount: 0, snapshotCount: 0)
+    public var currentBinding: DeviceBinding?
+    public var dadVoiceStyle: String = "鼓励"
+    public var captureSubject: CaptureSubject = .math
+    public var lastRecognitionJobId: String?
 
     public let tokenStore: DeviceTokenStore
     public let familyStore: FamilyConfigStore
@@ -79,12 +108,13 @@ public final class AppSession {
     }
     private let transport: HTTPTransport
     private var snapshotStore: SnapshotStore?
-    private var outboxStore: OutboxStore
+    private var incompleteReasonStore: IncompleteReasonStore = MemoryIncompleteReasonStore()
+    var outboxStore: OutboxStore
     private var processor: OutboxProcessor?
     private let monitor = NetworkRecoveryMonitor()
     private var sequence = 1
     private var progressTimer: Timer?
-    private var generation = 1
+    var generation = 1
 
     public init(
         tokenStore: DeviceTokenStore = KeychainTokenStore(),
@@ -98,6 +128,7 @@ public final class AppSession {
         if let container {
             self.snapshotStore = SwiftDataSnapshotStore(container: container)
             self.outboxStore = BridgedOutboxStore(container: container)
+            self.incompleteReasonStore = SwiftDataIncompleteReasonStore(container: container)
         } else {
             self.outboxStore = MemoryOutboxStore()
         }
@@ -144,16 +175,21 @@ public final class AppSession {
     public func attach(container: ModelContainer) {
         snapshotStore = SwiftDataSnapshotStore(container: container)
         outboxStore = BridgedOutboxStore(container: container)
+        incompleteReasonStore = SwiftDataIncompleteReasonStore(container: container)
         rebuildClients()
         loadCachedHome()
+        restoreIncompleteReasonVersion()
     }
 
     public func restoreBinding() {
         if let binding = try? tokenStore.load() {
             deviceToken = binding.deviceToken
+            currentBinding = binding
             isBound = true
+            restoreIncompleteReasonVersion()
         } else {
             isBound = false
+            currentBinding = nil
         }
     }
 
@@ -181,6 +217,7 @@ public final class AppSession {
             )
             try tokenStore.save(binding)
             deviceToken = response.deviceToken
+            currentBinding = binding
             isBound = true
             rebuildClients()
             await refreshBootstrap()
@@ -215,10 +252,12 @@ public final class AppSession {
             if case .finished(let dto) = delivery {
                 home = dto
                 persistHome(dto)
-                if dto.incompleteReasons.contains(where: { $0.status == "active" }) {
+                persistIncompleteReasons(dto.incompleteReasons)
+                if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
                     explainedSuccessVisible = true
                     explainedItemsLabel = explainedLabel(from: dto)
-                    explainedReasonId = dto.incompleteReasons.first?.id
+                    explainedReasonId = active.id
+                    explainedReasonVersion = active.version
                 }
             }
             await refreshOptionalAssignment()
@@ -394,6 +433,7 @@ public final class AppSession {
             planItemId: planItemId
         )
         let key = UUID().uuidString
+        pendingActivityRequest = body
         do {
             let payload = try JSONBody.encode(body)
             enqueueJSON(method: "POST", path: "/activity-records", payload: payload, key: key)
@@ -412,15 +452,25 @@ public final class AppSession {
                 await refreshHome()
                 path.removeAll()
             }
-        } catch APIError.http(let status, let code, _, let payload, _) {
+        } catch APIError.timeAnomalyConfirmRequired(let payload, let message, _) {
+            presentTimeAnomaly(payload: payload, message: message, body: body, key: key)
+        } catch APIError.http(let status, let code, let message, let payload, _) {
             conflictBanner = OutboxScheduler.presentation(status: status, code: code).detail
             banner = conflictBanner
             if code == "OUTLIER_CONFIRM_REQUIRED", let token = payload?.confirmToken {
                 await resubmitOutlier(body: body, token: token)
             }
+            if code == "TIME_ANOMALY_CONFIRM_REQUIRED", let payload {
+                presentTimeAnomaly(payload: payload, message: message, body: body, key: key)
+            }
         } catch {
             lastActivityHint = ProductCopy.offlinePB
             banner = ProductCopy.offlinePB
+            var offlineBody = body
+            offlineBody.offline = true
+            if let payload = try? JSONBody.encode(offlineBody) {
+                enqueueJSON(method: "POST", path: "/activity-records", payload: payload, key: UUID().uuidString)
+            }
             await drainOutbox()
         }
     }
@@ -538,6 +588,12 @@ public final class AppSession {
                 explainedSuccessVisible = true
                 explainedReasonId = response.reason.id
                 explainedReasonVersion = response.reason.version
+                try? incompleteReasonStore.save(
+                    id: response.reason.id,
+                    version: response.reason.version,
+                    targetItemIds: response.reason.targetItemIds,
+                    status: response.reason.status
+                )
                 explainedItemsLabel = unfinished.filter { ids.contains($0.planItemId) }.map(\.name).joined(separator: "、") + " · 已说明原因"
                 banner = IncompleteReasonPolicy.successCopy(serverMessage: response.successMessage)
                 clearReasonDraft()
@@ -549,6 +605,7 @@ public final class AppSession {
     }
 
     public func withdrawIncompleteReason() async {
+        restoreIncompleteReasonVersion()
         guard let id = explainedReasonId, let version = explainedReasonVersion else {
             explainedSuccessVisible = false
             return
@@ -557,6 +614,8 @@ public final class AppSession {
             _ = try await authorizedClient().send(Endpoints.deleteIncompleteReason(id: id, version: version), idempotencyKey: UUID().uuidString)
             explainedSuccessVisible = false
             explainedReasonId = nil
+            explainedReasonVersion = nil
+            try? incompleteReasonStore.clear()
             await refreshHome()
         } catch {
             banner = "撤回没有成功，请稍后再试"
@@ -569,6 +628,8 @@ public final class AppSession {
             let delivery = try await authorizedClient().send(endpoint, idempotencyKey: UUID().uuidString)
             if case .finished(let response) = delivery {
                 parentToken = response.parentVerificationToken
+                parentTokenExpiresAt = PlaybackCachePolicy.parseExpiresAt(response.expiresAt)
+                    ?? Date().addingTimeInterval(ParentGatePolicy.tokenTTL)
                 return true
             }
         } catch {
@@ -578,7 +639,7 @@ public final class AppSession {
     }
 
     public func saveNickname(_ value: String) async {
-        guard let token = parentToken, let version = bootstrap?.family.settingsVersion else {
+        guard requireParentGate(), let token = parentToken, let version = bootstrap?.family.settingsVersion else {
             overlay = .parentVerification
             return
         }
@@ -628,6 +689,21 @@ public final class AppSession {
         if let conflict = await processor?.lastConflict {
             conflictBanner = "\(conflict.title)：\(conflict.detail)"
             banner = conflictBanner
+            if conflict.code == "TIME_ANOMALY_CONFIRM_REQUIRED" {
+                restoreTimeAnomalyFromOutbox()
+            }
+        }
+    }
+
+    func restoreTimeAnomalyFromOutbox() {
+        let records = (try? outboxStore.loadAll()) ?? []
+        guard let record = records.first(where: { $0.lastErrorCode == "TIME_ANOMALY_CONFIRM_REQUIRED" }),
+              let payload = record.payloadJSON,
+              let body = try? JSONDecoder().decode(CreateActivityRecordRequest.self, from: payload)
+        else { return }
+        pendingActivityRequest = body
+        if timeAnomalyState.phase != .awaitingConfirm {
+            overlay = .timeAnomalyConfirm
         }
     }
 
@@ -687,7 +763,20 @@ public final class AppSession {
 
     private func rebuildClients() {
         let client = authorizedClient()
-        processor = OutboxProcessor(store: outboxStore, client: client, files: files)
+        let next = OutboxProcessor(store: outboxStore, client: client, files: files)
+        processor = next
+        Task {
+            await next.setTimeAnomalyHandler { [weak self] payload, message in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if self.pendingActivityRequest == nil {
+                        self.restoreTimeAnomalyFromOutbox()
+                    }
+                    guard let body = self.pendingActivityRequest else { return }
+                    self.presentTimeAnomaly(payload: payload, message: message, body: body, key: UUID().uuidString)
+                }
+            }
+        }
         playbackClient = MediaPlaybackService(client: client)
     }
 
@@ -700,6 +789,51 @@ public final class AppSession {
         let date = bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         guard home == nil, let data = try? snapshotStore?.loadHomeJSON(date: date) else { return }
         home = try? JSONDecoder().decode(HomeDTO.self, from: data)
+        if let dto = home {
+            persistIncompleteReasons(dto.incompleteReasons)
+            if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
+                explainedReasonId = active.id
+                explainedReasonVersion = active.version
+            }
+        }
+    }
+
+    func persistIncompleteReasons(_ reasons: [HomeIncompleteReasonDTO]) {
+        for reason in reasons where reason.status == "active" {
+            try? incompleteReasonStore.save(
+                id: reason.id,
+                version: reason.version,
+                targetItemIds: reason.targetItemIds,
+                status: reason.status
+            )
+        }
+    }
+
+    func restoreIncompleteReasonVersion() {
+        guard let stored = try? incompleteReasonStore.loadActive() else { return }
+        explainedReasonId = stored.id
+        explainedReasonVersion = stored.version
+        if stored.status == "active" {
+            explainedSuccessVisible = true
+        }
+    }
+
+    func presentTimeAnomaly(payload: APIErrorPayload, message: String, body: CreateActivityRecordRequest, key: String) {
+        pendingActivityRequest = body
+        guard let prompt = TimeAnomalyPolicy.prompt(
+            from: payload,
+            message: message,
+            activityTypeId: body.activityTypeId,
+            value: body.value,
+            originalCompletedAt: body.completedAt,
+            originalIdempotencyKey: key,
+            now: Date()
+        ) else {
+            banner = TimeAnomalyPolicy.defaultMessage
+            return
+        }
+        timeAnomalyState = TimeAnomalyPolicy.reduce(state: .idle, event: .receivedConfirmRequired(prompt), now: Date())
+        overlay = .timeAnomalyConfirm
     }
 
     private func startProgressTimer(mediaId: String) {
@@ -784,14 +918,18 @@ public final class AppSession {
         ]
     }
 
-    private func revokeLocal() async {
+    func revokeLocal() async {
         generation += 1
         try? tokenStore.clear()
+        try? outboxStore.deleteAll()
+        try? incompleteReasonStore.clear()
         deviceToken = nil
+        currentBinding = nil
         isBound = false
         home = nil
         bootstrap = nil
         path.removeAll()
+        overlay = nil
         await playbackService.clear()
     }
 

@@ -90,6 +90,54 @@ public enum JobStatus: String, Codable, Sendable, Hashable {
     case queued, running, succeeded, failed, timeout
 }
 
+/// 契约 §5.9 / §8.2：jobType 统一枚举，数学引导任务使用 MATH_GUIDE。
+public enum JobType: String, Codable, Sendable, Hashable, CaseIterable {
+    case recognitionOCR = "RECOGNITION_OCR"
+    case mathGuide = "MATH_GUIDE"
+    case variantGenerate = "VARIANT_GENERATE"
+    case englishExtract = "ENGLISH_EXTRACT"
+    case englishFeedback = "ENGLISH_FEEDBACK"
+    case dailyGreeting = "DAILY_GREETING"
+    case reportSummary = "REPORT_SUMMARY"
+    case dadNoteTranscode = "DAD_NOTE_TRANSCODE"
+
+    public static func parse(_ raw: String) -> JobType? {
+        JobType(rawValue: raw)
+    }
+}
+
+public enum MasteryStatus: String, Codable, Sendable, Hashable, CaseIterable {
+    case pending, review, improving, mastered, uncertain
+
+    public var label: String {
+        switch self {
+        case .pending: return "待练习"
+        case .review: return "待巩固"
+        case .improving: return "巩固中"
+        case .mastered: return "已攻克"
+        case .uncertain: return "暂无法判断"
+        }
+    }
+}
+
+public enum ChallengeBatchState: String, Codable, Sendable, Hashable {
+    case available
+    case noHistory = "no_history"
+    case allMastered = "all_mastered"
+}
+
+public enum TimeAnomalyReason: String, Codable, Sendable, Hashable {
+    case clockFuture = "CLOCK_FUTURE"
+    case clockTooOld = "CLOCK_TOO_OLD"
+    case crossDaySkew = "CROSS_DAY_SKEW"
+}
+
+public enum EnglishWordTone: String, Codable, Sendable, Hashable {
+    case matched
+    case missed
+    case retry
+}
+
 public enum EnglishAccent: String, Codable, Sendable, Hashable {
     case enUS = "en-US"
     case enGB = "en-GB"

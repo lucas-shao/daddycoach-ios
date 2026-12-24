@@ -126,7 +126,7 @@ public enum Endpoints {
         return Endpoint(method: HTTPMethod.get, path: "/daily-challenges", query: query)
     }
 
-    public static func dailyChallenge(id: String) -> Endpoint<DailyChallengeItemDTO> {
+    public static func dailyChallenge(id: String) -> Endpoint<DailyChallengeDetailDTO> {
         Endpoint(method: HTTPMethod.get, path: "/daily-challenges/\(id)")
     }
 
@@ -136,6 +136,14 @@ public enum Endpoints {
         if let from { query["from"] = from }
         if let to { query["to"] = to }
         return Endpoint(method: HTTPMethod.get, path: "/mistakes", query: query)
+    }
+
+    public static func mistake(id: String) -> Endpoint<MistakeDetailDTO> {
+        Endpoint(method: HTTPMethod.get, path: "/mistakes/\(id)")
+    }
+
+    public static func practiceMistake(id: String) -> Endpoint<MistakePracticeResponse> {
+        Endpoint(method: HTTPMethod.post, path: "/mistakes/\(id)/practice", body: Data("{}".utf8), preferAsync: true)
     }
 
     public static func recognition(id: String) -> Endpoint<RecognitionDTO> {
@@ -212,6 +220,10 @@ public enum Endpoints {
         Endpoint(method: HTTPMethod.patch, path: "/incomplete-reasons/\(id)", body: try JSONBody.encode(body))
     }
 
+    public static func devices() -> Endpoint<PageDTO<DeviceBindingInfoDTO>> {
+        Endpoint(method: HTTPMethod.get, path: "/devices")
+    }
+
     public static func deleteIncompleteReason(id: String, version: Int) -> Endpoint<EmptyData> {
         Endpoint(method: HTTPMethod.delete, path: "/incomplete-reasons/\(id)", query: ["version": String(version)])
     }
@@ -267,9 +279,22 @@ public enum Endpoints {
         )
     }
 
-    public static func createRecognition(metaJSON: Data) -> Endpoint<RecognitionAcceptedDTO> {
+    /// 主推：先 POST /media/uploads 拿到 mediaId，再以 application/json 提交。
+    public static func createRecognition(_ body: RecognitionMeta) throws -> Endpoint<RecognitionAcceptedDTO> {
+        Endpoint(
+            method: HTTPMethod.post,
+            path: "/recognitions",
+            body: try JSONBody.encode(body),
+            preferAsync: true,
+            contentType: "application/json"
+        )
+    }
+
+    /// 兼容：multipart/form-data，字段 meta 放同结构 JSON；区域未带 mediaId 时可附 crop1…crop5。
+    public static func createRecognitionMultipart(metaJSON: Data, crops: [(name: String, filename: String, data: Data)] = []) -> Endpoint<RecognitionAcceptedDTO> {
         let form = MultipartForm(
-            fields: [("meta", String(data: metaJSON, encoding: .utf8) ?? "{}")]
+            fields: [("meta", String(data: metaJSON, encoding: .utf8) ?? "{}")],
+            files: crops.map { ($0.name, $0.filename, "image/jpeg", $0.data) }
         )
         return Endpoint(
             method: HTTPMethod.post,
@@ -278,6 +303,12 @@ public enum Endpoints {
             preferAsync: true,
             contentType: form.contentType
         )
+    }
+
+    /// 旧调用点兼容：默认走 JSON 主推路径。
+    public static func createRecognition(metaJSON: Data) throws -> Endpoint<RecognitionAcceptedDTO> {
+        let meta = try JSONDecoder().decode(RecognitionMeta.self, from: metaJSON)
+        return try createRecognition(meta)
     }
 
     /// 硬契约 3：播放必须先 POST /media/{id}/playback。

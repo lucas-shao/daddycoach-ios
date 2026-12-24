@@ -1,6 +1,6 @@
 # DaddyCoach iPad 客户端
 
-原生 SwiftUI 学习 iPad App。本仓库在阶段 0–1 工程骨架之上，交付 **阶段 1 核心闭环**：今日首页打卡（留言播放、必打卡 / 今日选择 / 换一换、记一下与 PB 彩蛋、未完成说明、Outbox 同步）以及拍题圈选与数学分步辅导。
+原生 SwiftUI 学习 iPad App。本仓库在阶段 0–1 工程骨架与阶段 1 核心闭环之上，交付 **阶段 3**：契约对齐（识别 JSON、`MATH_GUIDE`、说明 `version`、离线时间异常二次确认）、今日挑战与错题本、英文跟读闭环，以及家长设置 / 配对 / 隐私清理。
 
 `.xcodeproj` **不入库**，由 XcodeGen 根据 `project.yml` 生成，避免 `.pbxproj` 冲突。
 
@@ -35,7 +35,7 @@ xcodebuild -project DaddyCoach.xcodeproj -scheme DaddyCoach \
 ## 运行测试
 
 ```bash
-# Core：业务日、DTO 信封、五条硬契约、Outbox、词对齐、圈选阈值、坐标换算、数学状态机、14 天提醒
+# Core：业务日、DTO 信封、五条硬契约、Outbox、词对齐、圈选阈值、坐标换算、数学状态机、14 天提醒、Phase 3 契约与挑战/错题/无分隐藏/时间异常
 swift test --package-path Packages/Core
 bash Scripts/validate_linux.sh
 

@@ -47,7 +47,49 @@ public struct APIErrorPayload: Codable, Sendable, Equatable {
     public var requiresConfirm: Bool?
     public var allowedActions: [String]?
     public var confirmToken: String?
+    public var timeAnomalyConfirmToken: String?
+    public var clientCompletedAt: String?
+    public var serverNow: String?
+    public var suggestedBusinessDate: String?
+    public var reason: String?
+    public var message: String?
     public var current: JSONValue?
+
+    public init(
+        currentVersion: Int? = nil,
+        serverBusinessDate: String? = nil,
+        requiresConfirm: Bool? = nil,
+        allowedActions: [String]? = nil,
+        confirmToken: String? = nil,
+        timeAnomalyConfirmToken: String? = nil,
+        clientCompletedAt: String? = nil,
+        serverNow: String? = nil,
+        suggestedBusinessDate: String? = nil,
+        reason: String? = nil,
+        message: String? = nil,
+        current: JSONValue? = nil
+    ) {
+        self.currentVersion = currentVersion
+        self.serverBusinessDate = serverBusinessDate
+        self.requiresConfirm = requiresConfirm
+        self.allowedActions = allowedActions
+        self.confirmToken = confirmToken
+        self.timeAnomalyConfirmToken = timeAnomalyConfirmToken
+        self.clientCompletedAt = clientCompletedAt
+        self.serverNow = serverNow
+        self.suggestedBusinessDate = suggestedBusinessDate
+        self.reason = reason
+        self.message = message
+        self.current = current
+    }
+
+    public var resolvedTimeAnomalyToken: String? {
+        let primary = timeAnomalyConfirmToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let primary, !primary.isEmpty { return primary }
+        let fallback = confirmToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let fallback, !fallback.isEmpty { return fallback }
+        return nil
+    }
 }
 
 public enum JSONValue: Codable, Sendable, Hashable {

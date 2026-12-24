@@ -18,6 +18,11 @@ public enum ProductCopy {
     public static let reminderLockScreen = "今天的小目标准备好啦，来看看吧！"
     public static let firstPBEmpty = "等你来记录第一次"
     public static let swapUsed = "今天的换一换已经用过啦"
+    public static let challengeSkip = "先不做了"
+    public static let challengeLater = "今天先到这里"
+    public static let englishUntrusted = "这次先听回放，再慢慢跟读一遍就好。"
+    public static let timeAnomalyKeep = "保留记录时间"
+    public static let timeAnomalyServer = "改用服务器时间"
 
     public static func resolvedSuccessMessage(_ server: String?) -> String {
         let trimmed = server?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

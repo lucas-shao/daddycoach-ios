@@ -116,20 +116,22 @@ extension AppSession {
                 return
             }
             let meta = RecognitionMeta(
-                subject: "math",
-                regions: [RecognitionRegionMeta(order: 1, mediaId: media.mediaId, normalizedPath: captureNormalizedPoints.map { [$0.x, $0.y] })]
+                subject: captureSubject == .english ? "english" : "math",
+                regions: [RecognitionRegionMeta(order: 1, mediaId: media.mediaId, normalizedPath: captureNormalizedPoints.map { [$0.x, $0.y] })],
+                retryOfJobId: lastRecognitionJobId
             )
-            let metaJSON = try JSONBody.encode(meta)
-            let endpoint = Endpoints.createRecognition(metaJSON: metaJSON)
+            let endpoint = try Endpoints.createRecognition(meta)
             let delivery = try await authorizedClient().send(endpoint, idempotencyKey: UUID().uuidString)
             switch delivery {
             case .accepted(let ticket):
+                lastRecognitionJobId = ticket.jobId
                 mathState = MathTutorStateMachine.reduce(
                     state: mathState,
                     event: .recognitionQueued(recognitionId: ticket.recognitionId ?? ticket.jobId, jobId: ticket.jobId)
                 )
                 await pollRecognition(jobId: ticket.jobId, recognitionId: ticket.recognitionId)
             case .finished(let accepted):
+                lastRecognitionJobId = accepted.jobId
                 recognitionId = accepted.recognitionId
                 await pollRecognition(jobId: accepted.jobId, recognitionId: accepted.recognitionId)
             }
@@ -146,7 +148,10 @@ extension AppSession {
                 let delivery = try await authorizedClient().send(Endpoints.job(id: jobId), idempotencyKey: nil)
                 guard case .finished(let job) = delivery else { continue }
                 if job.status == "succeeded" {
-                    let id = recognitionId ?? jobId
+                    var id = recognitionId ?? jobId
+                    if case .recognitionOCR(let result) = job.typedResult {
+                        id = result.recognitionId
+                    }
                     self.recognitionId = id
                     let rec = try await authorizedClient().send(Endpoints.recognition(id: id), idempotencyKey: nil)
                     if case .finished(let dto) = rec {
@@ -179,8 +184,13 @@ extension AppSession {
             return
         }
         if let recognitionId {
-            let body = ConfirmRecognitionRequest(subject: "math", orderedText: text, edited: true)
+            let subject = captureSubject == .english ? "english" : "math"
+            let body = ConfirmRecognitionRequest(subject: subject, orderedText: text, edited: true)
             _ = try? await authorizedClient().send(try Endpoints.confirmRecognition(id: recognitionId, body: body), idempotencyKey: UUID().uuidString)
+        }
+        if captureSubject == .english {
+            await startEnglishSession(source: recognitionId == nil ? "manual" : "recognition", text: text, recognitionId: recognitionId)
+            return
         }
         mathState = MathTutorStateMachine.reduce(state: mathState, event: .confirmQuestion)
         await createMathSession(questionText: recognitionId == nil ? text : nil, recognitionId: recognitionId, switchConfirmed: mathState.pendingReplaceSessionId != nil)
@@ -276,9 +286,15 @@ extension AppSession {
             do {
                 let delivery = try await authorizedClient().send(Endpoints.job(id: jobId), idempotencyKey: nil)
                 guard case .finished(let job) = delivery else { continue }
-                if job.status == "succeeded", let sessionId = mathState.sessionId {
-                    await loadMathSession(id: sessionId)
-                    return
+                if job.status == "succeeded" {
+                    if case .mathGuide(let result) = job.typedResult {
+                        await loadMathSession(id: result.sessionId)
+                        return
+                    }
+                    if let sessionId = mathState.sessionId {
+                        await loadMathSession(id: sessionId)
+                        return
+                    }
                 }
                 if job.status == "failed" || job.status == "timeout" || job.degraded {
                     mathState = MathTutorStateMachine.reduce(
@@ -406,17 +422,6 @@ extension AppSession {
             }
         } catch {
             banner = "这次判题没有完成，答案还留着"
-        }
-    }
-
-    public func refreshMistakes() async {
-        do {
-            let delivery = try await authorizedClient().send(Endpoints.mistakes(mastery: nil, from: nil, to: nil), idempotencyKey: nil)
-            if case .finished(let page) = delivery {
-                mistakes = page.items
-            }
-        } catch {
-            // 错题本失败不阻断练习
         }
     }
 

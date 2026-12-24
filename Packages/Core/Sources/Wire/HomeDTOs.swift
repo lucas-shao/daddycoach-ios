@@ -80,6 +80,22 @@ public struct HomeIncompleteReasonDTO: Codable, Sendable, Hashable {
     public var id: String
     public var targetItemIds: [String]
     public var status: String
+    public var version: Int
+
+    public init(id: String, targetItemIds: [String], status: String, version: Int) {
+        self.id = id
+        self.targetItemIds = targetItemIds
+        self.status = status
+        self.version = version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        targetItemIds = try container.decode([String].self, forKey: .targetItemIds)
+        status = try container.decode(String.self, forKey: .status)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+    }
 }
 
 public struct HomeChallengeDTO: Codable, Sendable {

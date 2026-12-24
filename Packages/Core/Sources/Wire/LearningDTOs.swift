@@ -7,6 +7,8 @@ public struct CreateActivityRecordRequest: Codable, Sendable {
     public var completedAt: String
     public var offline: Bool
     public var outlierConfirmToken: String?
+    public var timeAnomalyConfirmToken: String?
+    public var useServerTime: Bool
     public var planItemId: String?
 
     public init(
@@ -15,13 +17,17 @@ public struct CreateActivityRecordRequest: Codable, Sendable {
         completedAt: String,
         offline: Bool,
         outlierConfirmToken: String?,
-        planItemId: String?
+        planItemId: String?,
+        timeAnomalyConfirmToken: String? = nil,
+        useServerTime: Bool = false
     ) {
         self.activityTypeId = activityTypeId
         self.value = value
         self.completedAt = completedAt
         self.offline = offline
         self.outlierConfirmToken = outlierConfirmToken
+        self.timeAnomalyConfirmToken = timeAnomalyConfirmToken
+        self.useServerTime = useServerTime
         self.planItemId = planItemId
     }
 }
@@ -192,7 +198,7 @@ public struct DailyChallengeListDTO: Codable, Sendable {
     public var items: [DailyChallengeItemDTO]
 }
 
-public struct MistakeItemDTO: Codable, Sendable {
+public struct MistakeItemDTO: Codable, Sendable, Hashable {
     public var id: String
     public var summary: String
     public var tags: [String]
@@ -201,6 +207,136 @@ public struct MistakeItemDTO: Codable, Sendable {
     public var mastery: String
     public var correctStreak: Int
     public var lastPracticeAt: String?
+    public var subject: String?
+    public var imageMediaId: String?
+
+    public init(
+        id: String,
+        summary: String,
+        tags: [String],
+        difficultyPoint: String?,
+        archivedDate: BusinessDate,
+        mastery: String,
+        correctStreak: Int,
+        lastPracticeAt: String?,
+        subject: String? = nil,
+        imageMediaId: String? = nil
+    ) {
+        self.id = id
+        self.summary = summary
+        self.tags = tags
+        self.difficultyPoint = difficultyPoint
+        self.archivedDate = archivedDate
+        self.mastery = mastery
+        self.correctStreak = correctStreak
+        self.lastPracticeAt = lastPracticeAt
+        self.subject = subject
+        self.imageMediaId = imageMediaId
+    }
+}
+
+public struct MistakeAttemptDTO: Codable, Sendable, Hashable {
+    public var id: String
+    public var answer: String?
+    public var verdict: String?
+    public var submittedAt: String?
+    public var hintUsed: Bool?
+}
+
+public struct MistakeMasteryEventDTO: Codable, Sendable, Hashable {
+    public var at: String
+    public var from: String?
+    public var to: String
+    public var correctStreak: Int?
+}
+
+public struct MistakeDetailDTO: Codable, Sendable {
+    public var id: String
+    public var summary: String
+    public var tags: [String]
+    public var difficultyPoint: String?
+    public var archivedDate: BusinessDate
+    public var mastery: String
+    public var correctStreak: Int
+    public var lastPracticeAt: String?
+    public var subject: String?
+    public var imageMediaId: String?
+    public var unlockedSolution: MathSolutionDTO?
+    public var firstAttempt: MistakeAttemptDTO?
+    public var laterAttempts: [MistakeAttemptDTO]?
+    public var reviewTimes: [String]?
+    public var masteryHistory: [MistakeMasteryEventDTO]?
+    public var tutoringNotes: [String]?
+}
+
+public struct MistakePracticeResponse: Codable, Sendable {
+    public var variant: MathVariantDTO?
+    public var jobId: String?
+    public var ai: AIStatusDTO?
+}
+
+public struct DailyChallengeDetailDTO: Codable, Sendable {
+    public var id: String
+    public var index: Int
+    public var total: Int
+    public var mistakeId: String?
+    public var variantId: String?
+    public var knowledgeTags: [String]
+    public var question: String
+    public var status: String
+    public var mastery: String?
+    public var correctStreak: Int?
+    public var existingAnswer: String?
+    public var hintUsed: Bool?
+    public var unit: String?
+
+    public init(
+        id: String,
+        index: Int,
+        total: Int,
+        mistakeId: String?,
+        variantId: String?,
+        knowledgeTags: [String],
+        question: String,
+        status: String,
+        mastery: String?,
+        correctStreak: Int?,
+        existingAnswer: String?,
+        hintUsed: Bool?,
+        unit: String?
+    ) {
+        self.id = id
+        self.index = index
+        self.total = total
+        self.mistakeId = mistakeId
+        self.variantId = variantId
+        self.knowledgeTags = knowledgeTags
+        self.question = question
+        self.status = status
+        self.mastery = mastery
+        self.correctStreak = correctStreak
+        self.existingAnswer = existingAnswer
+        self.hintUsed = hintUsed
+        self.unit = unit
+    }
+}
+
+public struct TimeAnomalyConfirmDTO: Codable, Sendable, Hashable {
+    public var confirmToken: String?
+    public var timeAnomalyConfirmToken: String?
+    public var clientCompletedAt: String?
+    public var serverNow: String?
+    public var suggestedBusinessDate: String?
+    public var reason: String?
+    public var message: String?
+
+    public var resolvedToken: String? {
+        let primary = timeAnomalyConfirmToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let primary, !primary.isEmpty { return primary }
+        let fallback = confirmToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let fallback, !fallback.isEmpty { return fallback }
+        return nil
+    }
 }
 
 public struct RecognitionRegionMeta: Codable, Sendable {
@@ -218,10 +354,12 @@ public struct RecognitionRegionMeta: Codable, Sendable {
 public struct RecognitionMeta: Codable, Sendable {
     public var subject: String
     public var regions: [RecognitionRegionMeta]
+    public var retryOfJobId: String?
 
-    public init(subject: String, regions: [RecognitionRegionMeta]) {
+    public init(subject: String, regions: [RecognitionRegionMeta], retryOfJobId: String? = nil) {
         self.subject = subject
         self.regions = regions
+        self.retryOfJobId = retryOfJobId
     }
 }
 
@@ -382,6 +520,13 @@ public struct MathVariantDTO: Codable, Sendable {
     public var question: String
     public var unit: String?
     public var optional: Bool?
+
+    public init(id: String, question: String, unit: String?, optional: Bool?) {
+        self.id = id
+        self.question = question
+        self.unit = unit
+        self.optional = optional
+    }
 }
 
 public struct MathVariantsResponse: Codable, Sendable {
@@ -446,6 +591,12 @@ public struct EnglishPhraseDTO: Codable, Sendable, Hashable {
     public var id: String
     public var text: String
     public var meaning: String
+
+    public init(id: String, text: String, meaning: String) {
+        self.id = id
+        self.text = text
+        self.meaning = meaning
+    }
 }
 
 public struct CreateEnglishSessionRequest: Codable, Sendable {
@@ -485,6 +636,12 @@ public struct AlignmentPairDTO: Codable, Sendable {
     public var target: String?
     public var recognized: String?
     public var confidence: Double?
+
+    public init(target: String?, recognized: String?, confidence: Double?) {
+        self.target = target
+        self.recognized = recognized
+        self.confidence = confidence
+    }
 }
 
 public struct EnglishAttemptRequest: Codable, Sendable {
@@ -521,7 +678,7 @@ public struct EnglishComparisonDTO: Codable, Sendable {
     public var match: Bool
 }
 
-public struct FocusWordDTO: Codable, Sendable {
+public struct FocusWordDTO: Codable, Sendable, Hashable {
     public var word: String
     public var position: Int
     public var suggestion: String
@@ -559,6 +716,7 @@ public struct CreateIncompleteReasonRequest: Codable, Sendable {
     public var planVersion: Int
     public var assignmentVersion: Int?
     public var overwriteConfirmed: Bool
+    public var version: Int?
 
     public init(
         businessDate: BusinessDate,
@@ -569,7 +727,8 @@ public struct CreateIncompleteReasonRequest: Codable, Sendable {
         reasonTag: String?,
         planVersion: Int,
         assignmentVersion: Int?,
-        overwriteConfirmed: Bool
+        overwriteConfirmed: Bool,
+        version: Int? = nil
     ) {
         self.businessDate = businessDate
         self.targetType = targetType
@@ -580,6 +739,7 @@ public struct CreateIncompleteReasonRequest: Codable, Sendable {
         self.planVersion = planVersion
         self.assignmentVersion = assignmentVersion
         self.overwriteConfirmed = overwriteConfirmed
+        self.version = version
     }
 }
 

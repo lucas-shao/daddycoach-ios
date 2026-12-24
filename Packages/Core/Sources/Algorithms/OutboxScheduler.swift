@@ -25,6 +25,7 @@ public enum OutboxFailureClass: String, Sendable, Hashable {
     case unauthenticated
     case deviceRevoked
     case mediaGone
+    case timeAnomalyConfirm
 }
 
 public struct OutboxConflictPresentation: Hashable, Sendable {
@@ -62,6 +63,7 @@ public enum OutboxScheduler {
         if status == 403 && (code == "MEDIA_NOT_ACCESSIBLE" || code == "FORBIDDEN") { return .mediaGone }
         if status == 410 { return .mediaGone }
         if status == 409 && code == "STATE_CONFLICT" && requiresConfirm == true { return .mathSwitchConfirm }
+        if status == 422 && code == "TIME_ANOMALY_CONFIRM_REQUIRED" { return .timeAnomalyConfirm }
         if status == 409 || status == 422 { return .needsReview }
         if status == 400 { return .stopNoRetry }
         if status == 413 || status == 415 { return .stopNoRetry }
@@ -84,6 +86,12 @@ public enum OutboxScheduler {
             return OutboxConflictPresentation(title: "已经过了今天", detail: "昨天的说明不能再补交", code: code)
         case (422, "OUTLIER_CONFIRM_REQUIRED"):
             return OutboxConflictPresentation(title: "这个成绩和平时差得比较多", detail: "改一下，或确认就是这个数", code: code)
+        case (422, "TIME_ANOMALY_CONFIRM_REQUIRED"):
+            return OutboxConflictPresentation(
+                title: "这条离线记录的时间看起来不太对",
+                detail: "可以保留记录时间，或改用服务器时间后再保存",
+                code: code
+            )
         case (422, "VALUE_EXCEEDS_HARD_LIMIT"):
             return OutboxConflictPresentation(title: "这个数字太大了", detail: "请改成合理的成绩再记", code: code)
         case (422, "VALIDATION_FAILED"):
@@ -155,6 +163,7 @@ public enum OutboxScheduler {
             return "voiceMediaId"
         }
         if path.hasPrefix("/recognitions") { return "mediaId" }
+        if path.contains("/english/sessions/") && path.hasSuffix("/attempts") { return "recordingMediaId" }
         return nil
     }
 
@@ -195,4 +204,22 @@ public struct MemoryOutboxStore: OutboxStore, @unchecked Sendable {
         defer { box.lock.unlock() }
         box.items.removeValue(forKey: id)
     }
+
+    public func deleteAll() throws {
+        box.lock.lock()
+        defer { box.lock.unlock() }
+        box.items.removeAll()
+    }
+}
+
+public final class MemoryIncompleteReasonStore: IncompleteReasonStore, @unchecked Sendable {
+    private var current: (id: String, version: Int, targetItemIds: [String], status: String)?
+    public init() {}
+    public func save(id: String, version: Int, targetItemIds: [String], status: String) throws {
+        current = (id, version, targetItemIds, status)
+    }
+    public func loadActive() throws -> (id: String, version: Int, targetItemIds: [String], status: String)? {
+        current
+    }
+    public func clear() throws { current = nil }
 }
