@@ -21,7 +21,7 @@ public struct RecordPickerView: View {
                         session.navigate(.recordActivity(activityTypeId: type.id, planItemId: nil, source: .extra))
                     } label: {
                         VStack(spacing: 10) {
-                            Image(systemName: icon(for: type.code))
+                            Image(systemName: ActivityIcon.systemName(code: type.code, iconKey: type.iconKey))
                                 .font(.system(size: 32))
                                 .foregroundStyle(DesignTokens.ColorToken.dad)
                             Text(type.name).font(DesignTokens.FontToken.body).foregroundStyle(DesignTokens.ColorToken.ink)
@@ -54,23 +54,20 @@ public struct RecordPickerView: View {
     }
 
     private var displayTypes: [ActivityTypeDTO] {
-        let items = session.activityTypes.filter { $0.code != "math" && $0.code != "english" }
-        return items.isEmpty ? session.activityTypes : items
+        ActivityTypePolicy.recordableTypes(session.activityTypes)
     }
 
     private func subtitle(for type: ActivityTypeDTO) -> String {
-        type.metricType == "count" ? "记连续跳了多少个" : "记练习了多少分钟"
-    }
-
-    private func icon(for code: String) -> String {
-        switch code {
-        case "piano": return "pianokeys"
-        case "dance": return "figure.dance"
-        case "rope": return "figure.jumprope"
-        case "juggling": return "soccerball"
-        default: return "star"
+        switch type.metricType {
+        case "count":
+            return type.unit == "次" ? "记连续做了多少次" : "记连续跳了多少个"
+        case "completion":
+            return "完成后点一下确认"
+        default:
+            return "记练习了多少分钟"
         }
     }
+
 }
 
 public struct RecordActivityView: View {

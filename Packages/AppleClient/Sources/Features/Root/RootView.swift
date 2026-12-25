@@ -52,17 +52,17 @@ public struct RootView: View {
         case .weeklyPlan:
             WeeklyPlanView(session: session)
         case .activityTypeManage:
-            PlaceholderPage(title: "我的项目", subtitle: "管理预置与自定义项目", route: route)
+            ActivityTypeManageView(session: session)
         case .growthCalendar:
             GrowthCalendarView(session: session)
         case .growthDailyDetail(let date):
-            PlaceholderPage(title: "每日详情", subtitle: date, route: route)
+            GrowthDailyDetailView(session: session, date: date)
         case .activityHistory:
-            PlaceholderPage(title: "兴趣运动", subtitle: "最近 30 天记录", route: route)
+            ActivityHistoryView(session: session)
         case .personalBest:
-            PlaceholderPage(title: "个人最佳", subtitle: ProductCopy.firstPBEmpty, route: route)
-        case .personalBestHistory:
-            PlaceholderPage(title: "突破记录", subtitle: "只和自己比", route: route)
+            PersonalBestView(session: session)
+        case .personalBestHistory(let activityTypeId):
+            PersonalBestHistoryView(session: session, activityTypeId: activityTypeId)
         case .wrongBook:
             WrongBookView(session: session)
         case .wrongBookDetail(let id):

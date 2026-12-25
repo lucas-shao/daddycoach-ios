@@ -2,31 +2,6 @@ import Domain
 import SwiftUI
 import Wire
 
-public struct PlaceholderPage: View {
-    let title: String
-    let subtitle: String
-    let route: AppRoute
-
-    public init(title: String, subtitle: String, route: AppRoute) {
-        self.title = title
-        self.subtitle = subtitle
-        self.route = route
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(DesignTokens.FontToken.planTitle)
-            Text(subtitle).font(DesignTokens.FontToken.body).foregroundStyle(DesignTokens.ColorToken.secondary)
-            DCEmptyState(title: "这一页的完整流程会在后续阶段补齐", detail: "入口已经接通，可以返回继续使用其他功能")
-            Spacer()
-        }
-        .padding(DesignTokens.Space.landscapeMargin)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
-        .navigationTitle(title)
-    }
-}
-
 public struct ParentVerificationView: View {
     @Bindable var session: AppSession
     @State private var passphrase = ""
