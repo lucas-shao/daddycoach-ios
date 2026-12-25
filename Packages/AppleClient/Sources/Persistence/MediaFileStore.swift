@@ -56,6 +56,17 @@ public final class MediaFileStore: @unchecked Sendable {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    public func cacheImage(mediaId: String, data: Data) throws -> URL {
+        let name = "img-\(mediaId).img"
+        _ = try save(data: data, name: name)
+        return url(relativePath: name)
+    }
+
+    public func cachedImageURL(mediaId: String) -> URL? {
+        let url = url(relativePath: "img-\(mediaId).img")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     public func occupancy() -> (bytes: Int, audio: Int, image: Int) {
         let files = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])) ?? []
         var bytes = 0
@@ -67,7 +78,7 @@ public final class MediaFileStore: @unchecked Sendable {
             let name = file.lastPathComponent.lowercased()
             if name.hasSuffix(".m4a") || name.hasSuffix(".aac") || name.hasSuffix(".mp4") {
                 audio += 1
-            } else if name.hasSuffix(".jpg") || name.hasSuffix(".jpeg") || name.hasSuffix(".png") {
+            } else if name.hasSuffix(".jpg") || name.hasSuffix(".jpeg") || name.hasSuffix(".png") || name.hasSuffix(".img") {
                 image += 1
             }
         }

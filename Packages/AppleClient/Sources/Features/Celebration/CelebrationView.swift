@@ -1,5 +1,6 @@
 import Domain
 import SwiftUI
+import UIKit
 import Wire
 
 public struct CelebrationView: View {
@@ -19,7 +20,19 @@ public struct CelebrationView: View {
                 Circle()
                     .fill(DesignTokens.ColorToken.noteFill)
                     .frame(width: 192, height: 192)
-                    .overlay(Image(systemName: "person.crop.circle.fill").font(.system(size: 96)).foregroundStyle(DesignTokens.ColorToken.dad))
+                    .overlay {
+                        if let image = session.celebrationPhotoImage {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 96))
+                                .foregroundStyle(DesignTokens.ColorToken.dad)
+                        }
+                    }
+                    .clipShape(Circle())
+                    .accessibilityLabel("爸爸大头照")
                 Text("你刷新自己的记录啦！")
                     .font(DesignTokens.FontToken.pbTitle)
                 if let event = session.celebration?.breakthroughEvent {
@@ -67,6 +80,7 @@ public struct CelebrationView: View {
             }
         }
         .task {
+            await session.prepareCelebrationPresentation()
             await session.playCelebrationVoice()
             if let eventId = session.celebration?.celebration?.eventId {
                 let body = CelebrationReceiptRequest(presented: true, played: true, skipped: false)

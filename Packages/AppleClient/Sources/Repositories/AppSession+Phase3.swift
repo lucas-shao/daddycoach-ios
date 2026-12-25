@@ -409,6 +409,7 @@ extension AppSession {
                 self.nickname = dto.child.nickname
                 familyStore.saveNickname(dto.child.nickname)
                 dadAvatarMediaId = dto.dadAvatar?.mediaId
+                await loadDadAvatarImage()
                 await refreshHome()
             }
         } catch {

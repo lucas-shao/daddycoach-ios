@@ -89,6 +89,7 @@ required_files=(
   Packages/Core/Sources/Algorithms/PersonalBestPolicy.swift
   Packages/Core/Sources/Algorithms/GrowthDailyDetailPolicy.swift
   Packages/Core/Sources/Algorithms/GrowthCalendarPolicy.swift
+  Packages/Core/Sources/Algorithms/FamilyAssetPolicy.swift
   Packages/Core/Tests/CoreTests/PairingErrorPolicyTests.swift
   Packages/Core/Tests/CoreTests/GrowthAndActivityPagesTests.swift
   Packages/Core/Tests/CoreTests/GrowthCalendarPolicyTests.swift
@@ -96,6 +97,7 @@ required_files=(
   Packages/Core/Sources/Wire/MultipartForm.swift
   Packages/Core/Tests/CoreTests/Phase3ContractTests.swift
   Packages/Core/Tests/CoreTests/APIBaseURLTests.swift
+  Packages/Core/Tests/CoreTests/FamilyAssetPolicyTests.swift
   Packages/AppleClient/Package.swift
   Packages/AppleClient/Sources/DesignSystem/DesignTokens.swift
   Packages/AppleClient/Sources/Persistence/SwiftDataModels.swift
