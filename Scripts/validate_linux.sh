@@ -88,8 +88,10 @@ required_files=(
   Packages/Core/Sources/Algorithms/ActivityHistoryPolicy.swift
   Packages/Core/Sources/Algorithms/PersonalBestPolicy.swift
   Packages/Core/Sources/Algorithms/GrowthDailyDetailPolicy.swift
+  Packages/Core/Sources/Algorithms/GrowthCalendarPolicy.swift
   Packages/Core/Tests/CoreTests/PairingErrorPolicyTests.swift
   Packages/Core/Tests/CoreTests/GrowthAndActivityPagesTests.swift
+  Packages/Core/Tests/CoreTests/GrowthCalendarPolicyTests.swift
   Packages/Core/Sources/Wire/JobResults.swift
   Packages/Core/Sources/Wire/MultipartForm.swift
   Packages/Core/Tests/CoreTests/Phase3ContractTests.swift
@@ -104,6 +106,7 @@ required_files=(
   Packages/AppleClient/Sources/Features/Activity/RecordViews.swift
   Packages/AppleClient/Sources/Features/Activity/ActivityTypeManageView.swift
   Packages/AppleClient/Sources/Features/Growth/GrowthDailyDetailView.swift
+  Packages/AppleClient/Sources/Features/Growth/GrowthCalendarView.swift
   Packages/AppleClient/Sources/Features/Growth/ActivityHistoryView.swift
   Packages/AppleClient/Sources/Features/Growth/PersonalBestViews.swift
   Packages/AppleClient/Sources/Repositories/AppSession+Growth.swift

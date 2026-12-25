@@ -1,3 +1,4 @@
+import Algorithms
 import Domain
 import SwiftUI
 import Wire
@@ -231,7 +232,7 @@ public struct HomeView: View {
                         }
                     }
                 }
-            } else {
+            } else if session.shouldShowIncompleteReasonEntry {
                 Button {
                     session.overlay = .incompleteReason(.allRemaining)
                 } label: {
@@ -248,6 +249,7 @@ public struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .dcMinTouch()
+                .accessibilityIdentifier("home.incompleteReason")
             }
         }
     }

@@ -482,8 +482,46 @@ public final class AppSession {
         }
     }
 
+    public var incompletePlanItemStates: [IncompletePlanItemState] {
+        ((home?.plan.mandatory ?? []) + (home?.plan.optional ?? [])).map {
+            IncompletePlanItemState(
+                planItemId: $0.planItemId,
+                name: $0.name,
+                status: $0.status,
+                explained: $0.explained
+            )
+        }
+    }
+
+    public var remainingIncompleteCount: Int {
+        IncompleteReasonPolicy.remainingItems(incompletePlanItemStates).count
+    }
+
+    public var shouldShowIncompleteReasonEntry: Bool {
+        IncompleteReasonPolicy.shouldShowHomeEntry(
+            planState: home?.plan.state,
+            mandatory: (home?.plan.mandatory ?? []).map {
+                IncompletePlanItemState(planItemId: $0.planItemId, name: $0.name, status: $0.status, explained: $0.explained)
+            },
+            optional: (home?.plan.optional ?? []).map {
+                IncompletePlanItemState(planItemId: $0.planItemId, name: $0.name, status: $0.status, explained: $0.explained)
+            }
+        )
+    }
+
+    public var canSubmitIncompleteReasonNow: Bool {
+        IncompleteReasonPolicy.canSubmitExplanation(
+            remainingCount: remainingIncompleteCount,
+            isUpdatingExisting: explainedSuccessVisible || explainedReasonId != nil
+        )
+    }
+
     public func startReasonRecording() async {
         permissionGuide = nil
+        guard canSubmitIncompleteReasonNow else {
+            banner = IncompleteReasonPolicy.nothingToExplainCopy
+            return
+        }
         if audio.micPermissionDenied() {
             permissionGuide = "没有麦克风权限，可以选一个原因，或请爸爸在系统设置里打开麦克风。"
             return
@@ -535,19 +573,36 @@ public final class AppSession {
 
     public func submitIncompleteReason(tag: ReasonTag?, scope: IncompleteScope) async {
         let date = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
-        let unfinished = ((home?.plan.mandatory ?? []) + (home?.plan.optional ?? []))
-            .filter { $0.status != "completed" && !$0.explained }
+        let unfinished = IncompleteReasonPolicy.remainingItems(incompletePlanItemStates)
+        let explainedOpen = incompletePlanItemStates.filter {
+            $0.status != PlanItemStatus.completed.rawValue && $0.explained
+        }
         let ids: [String]
         let targetType: String
         switch scope {
         case .allRemaining:
-            ids = unfinished.map(\.planItemId)
+            if unfinished.isEmpty, canSubmitIncompleteReasonNow {
+                ids = explainedOpen.map(\.planItemId)
+            } else {
+                ids = unfinished.map(\.planItemId)
+            }
             targetType = "all_remaining"
         case .single(let planItemId):
             ids = [planItemId]
             targetType = "single"
         }
         let tagValue = tag?.rawValue ?? incompleteDraftTag?.rawValue
+        guard canSubmitIncompleteReasonNow, !ids.isEmpty else {
+            banner = IncompleteReasonPolicy.nothingToExplainCopy
+            return
+        }
+        if case .single(let planItemId) = scope {
+            let allowed = Set(unfinished.map(\.planItemId) + explainedOpen.map(\.planItemId))
+            guard allowed.contains(planItemId) else {
+                banner = IncompleteReasonPolicy.nothingToExplainCopy
+                return
+            }
+        }
         guard IncompleteReasonPolicy.canSubmit(
             voiceMediaId: nil,
             localVoicePath: incompleteVoicePath,
@@ -601,7 +656,8 @@ public final class AppSession {
                     targetItemIds: response.reason.targetItemIds,
                     status: response.reason.status
                 )
-                explainedItemsLabel = unfinished.filter { ids.contains($0.planItemId) }.map(\.name).joined(separator: "、") + " · 已说明原因"
+                let names = incompletePlanItemStates.filter { ids.contains($0.planItemId) }.map(\.name)
+                explainedItemsLabel = (names.isEmpty ? "已说明原因" : names.joined(separator: "、") + " · 已说明原因")
                 banner = IncompleteReasonPolicy.successCopy(serverMessage: response.successMessage)
                 clearReasonDraft()
                 await refreshHome()

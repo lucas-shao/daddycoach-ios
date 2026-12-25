@@ -1,3 +1,4 @@
+import Algorithms
 import Domain
 import SwiftUI
 
@@ -31,63 +32,68 @@ public struct IncompleteReasonView: View {
                     DCBadge(name, tone: .amber)
                 }
             }
-            HStack(alignment: .top, spacing: 20) {
-                VStack(spacing: 12) {
-                    Button {
-                        Task {
-                            if session.isRecordingReason {
-                                session.stopReasonRecording()
-                            } else {
-                                await session.startReasonRecording()
+            if !session.canSubmitIncompleteReasonNow {
+                DCDegradedBanner(IncompleteReasonPolicy.nothingToExplainCopy)
+                DCButton("知道了", kind: .secondary) { session.overlay = nil }
+            } else {
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(spacing: 12) {
+                        Button {
+                            Task {
+                                if session.isRecordingReason {
+                                    session.stopReasonRecording()
+                                } else {
+                                    await session.startReasonRecording()
+                                }
+                            }
+                        } label: {
+                            Image(systemName: session.isRecordingReason ? "stop.fill" : "mic.fill")
+                                .font(.system(size: 32))
+                                .foregroundStyle(.white)
+                                .frame(width: DesignTokens.Touch.micDiameter, height: DesignTokens.Touch.micDiameter)
+                                .background(DesignTokens.ColorToken.honey)
+                                .clipShape(Circle())
+                        }
+                        Text(session.isRecordingReason ? "正在听你说" : "点一下，说一句")
+                        Text("最长 30 秒 · 确认后爸爸才能看到")
+                            .font(DesignTokens.FontToken.caption)
+                            .foregroundStyle(DesignTokens.ColorToken.secondary)
+                        waveform
+                        if session.incompleteVoicePath != nil {
+                            HStack {
+                                Button("回听") { session.playReasonPreview() }
+                                Button("重录") { Task { await session.startReasonRecording() } }
+                                Button("转成文字") { Task { await session.transcribeReason() } }
                             }
                         }
-                    } label: {
-                        Image(systemName: session.isRecordingReason ? "stop.fill" : "mic.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.white)
-                            .frame(width: DesignTokens.Touch.micDiameter, height: DesignTokens.Touch.micDiameter)
-                            .background(DesignTokens.ColorToken.honey)
-                            .clipShape(Circle())
+                        if !session.incompleteDraftTranscript.isEmpty {
+                            TextField("可以改一改听到的文字", text: $session.incompleteDraftTranscript)
+                                .textFieldStyle(.roundedBorder)
+                        }
                     }
-                    Text(session.isRecordingReason ? "正在听你说" : "点一下，说一句")
-                    Text("最长 30 秒 · 确认后爸爸才能看到")
-                        .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    waveform
-                    if session.incompleteVoicePath != nil {
+                    .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("不方便说话？选一个")
                         HStack {
-                            Button("回听") { session.playReasonPreview() }
-                            Button("重录") { Task { await session.startReasonRecording() } }
-                            Button("转成文字") { Task { await session.transcribeReason() } }
+                            ForEach([ReasonTag.lateClass, .lotsOfHomework, .tired], id: \.self) { tag in
+                                Button(tag.label) { confirmTag = tag }
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 40)
+                                    .background(DesignTokens.ColorToken.amberFill)
+                                    .clipShape(Capsule())
+                            }
                         }
-                    }
-                    if !session.incompleteDraftTranscript.isEmpty {
-                        TextField("可以改一改听到的文字", text: $session.incompleteDraftTranscript)
-                            .textFieldStyle(.roundedBorder)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("不方便说话？选一个")
-                    HStack {
-                        ForEach([ReasonTag.lateClass, .lotsOfHomework, .tired], id: \.self) { tag in
-                            Button(tag.label) { confirmTag = tag }
-                                .padding(.horizontal, 12)
-                                .frame(height: 40)
-                                .background(DesignTokens.ColorToken.amberFill)
-                                .clipShape(Capsule())
+                        Text("选好后还要再确认一次才会发给爸爸")
+                            .font(DesignTokens.FontToken.caption)
+                            .foregroundStyle(DesignTokens.ColorToken.secondary)
+                        if let tag = confirmTag {
+                            DCButton("确认发送「\(tag.label)」", kind: .dad) {
+                                Task { await session.submitIncompleteReason(tag: tag, scope: scope) }
+                            }
                         }
-                    }
-                    Text("选好后还要再确认一次才会发给爸爸")
-                        .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    if let tag = confirmTag {
-                        DCButton("确认发送「\(tag.label)」", kind: .dad) {
-                            Task { await session.submitIncompleteReason(tag: tag, scope: scope) }
+                        DCButton("发送给爸爸", kind: .dad) {
+                            Task { await session.submitIncompleteReason(tag: session.incompleteDraftTag, scope: scope) }
                         }
-                    }
-                    DCButton("发送给爸爸", kind: .dad) {
-                        Task { await session.submitIncompleteReason(tag: session.incompleteDraftTag, scope: scope) }
                     }
                 }
             }
@@ -104,13 +110,11 @@ public struct IncompleteReasonView: View {
     }
 
     private var unfinishedNames: [String] {
-        ((session.home?.plan.mandatory ?? []) + (session.home?.plan.optional ?? []))
-            .filter { $0.status != "completed" && !$0.explained }
-            .map(\.name)
+        IncompleteReasonPolicy.remainingItems(session.incompletePlanItemStates).map(\.name)
     }
 
     private var allRemainingTitle: String {
-        "剩余全部 · \(unfinishedNames.count) 项"
+        "剩余全部 · \(session.remainingIncompleteCount) 项"
     }
 
     private var waveform: some View {

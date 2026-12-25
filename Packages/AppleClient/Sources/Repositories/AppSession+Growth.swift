@@ -76,6 +76,14 @@ extension AppSession {
         }
     }
 
+    public func loadCheckInMonth(_ month: YearMonth) async throws -> CheckInMonthDTO {
+        let delivery = try await authorizedClient().send(Endpoints.checkIns(month: month), idempotencyKey: nil)
+        guard case .finished(let dto) = delivery else {
+            throw APIError.decoding("check-in month missing")
+        }
+        return dto
+    }
+
     public func loadCheckInDetail(date: BusinessDate) async throws -> CheckInDetailDTO {
         let delivery = try await authorizedClient().send(Endpoints.checkIn(date: date), idempotencyKey: nil)
         guard case .finished(let detail) = delivery else {

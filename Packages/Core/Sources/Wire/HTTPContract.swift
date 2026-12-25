@@ -15,36 +15,77 @@ public enum HTTPMethod {
 }
 
 public enum APIContract {
-    /// 线上默认基址。Release 构建固定使用该值。
+    /// 线上默认基址。Release 构建与真机 Debug 固定使用该值。
     public static let productionBaseURL = "https://daddycoach.me/api/v1"
+    /// Debug 模拟器在未传入合法覆盖时使用的本机后端。
+    public static let localSimulatorBaseURL = "http://127.0.0.1:8080/api/v1"
     /// Debug 构建可通过该进程环境变量覆盖 `baseURL`。
     public static let debugBaseURLEnvironmentKey = "DADDYCOACH_API_BASE_URL"
     public static let authorizationHeader = "Authorization"
 
-    /// 解析后的 API 基址。Debug 下读取 `DADDYCOACH_API_BASE_URL`；未设置、非法或 Release 时回退线上地址。
+    /// 解析后的 API 基址。
+    /// Debug 模拟器：合法 `DADDYCOACH_API_BASE_URL` 优先，否则默认本机 `8080`。
+    /// 真机 Debug 与全部 Release：默认/固定线上地址；Debug 仍允许环境变量覆盖。
     public static var baseURL: String {
-        #if DEBUG
         resolvedBaseURL(
             environmentValue: ProcessInfo.processInfo.environment[debugBaseURLEnvironmentKey],
-            allowOverride: true
+            isDebug: isDebugBuild,
+            isSimulator: isSimulatorRuntime
         )
-        #else
-        productionBaseURL
-        #endif
     }
 
     public static var baseURLValue: URL {
         URL(string: baseURL) ?? URL(string: productionBaseURL)!
     }
 
-    /// 纯函数：便于单测覆盖 Debug 覆盖与 Release 固定线上地址。
-    /// `allowOverride == false` 时忽略环境变量，始终返回 `productionBaseURL`。
+    /// 纯函数：便于在 Linux 上覆盖 Debug / Release 与模拟器 / 真机组合。
+    /// Release（`isDebug == false`）忽略环境变量，始终返回 `productionBaseURL`。
+    /// Debug 下合法环境变量优先；未设置、空白或非法时，模拟器回退本机地址，真机回退线上地址。
+    public static func resolvedBaseURL(
+        environmentValue: String?,
+        isDebug: Bool,
+        isSimulator: Bool
+    ) -> String {
+        guard isDebug else { return productionBaseURL }
+        if let normalized = normalizedOverride(environmentValue) {
+            return normalized
+        }
+        if isSimulator {
+            return localSimulatorBaseURL
+        }
+        return productionBaseURL
+    }
+
+    /// 兼容旧调用：`allowOverride == false` 视为 Release；`true` 视为真机 Debug（不启用模拟器本机默认）。
     public static func resolvedBaseURL(environmentValue: String?, allowOverride: Bool) -> String {
-        guard allowOverride else { return productionBaseURL }
-        guard let raw = environmentValue else { return productionBaseURL }
+        resolvedBaseURL(
+            environmentValue: environmentValue,
+            isDebug: allowOverride,
+            isSimulator: false
+        )
+    }
+
+    private static var isDebugBuild: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
+    private static var isSimulatorRuntime: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
+    private static func normalizedOverride(_ environmentValue: String?) -> String? {
+        guard let raw = environmentValue else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return productionBaseURL }
-        return normalizedAPIBaseURL(trimmed) ?? productionBaseURL
+        guard !trimmed.isEmpty else { return nil }
+        return normalizedAPIBaseURL(trimmed)
     }
 
     /// 将绝对或相对媒体地址解析为可请求 URL。相对路径拼到当前 `baseURL`。

@@ -313,6 +313,20 @@ public struct CheckInMonthDayDTO: Codable, Sendable {
     public var plannedCount: Int?
     public var completedCount: Int?
     public var futurePlanSummary: JSONValue?
+
+    public init(
+        businessDate: BusinessDate,
+        status: String,
+        plannedCount: Int? = nil,
+        completedCount: Int? = nil,
+        futurePlanSummary: JSONValue? = nil
+    ) {
+        self.businessDate = businessDate
+        self.status = status
+        self.plannedCount = plannedCount
+        self.completedCount = completedCount
+        self.futurePlanSummary = futurePlanSummary
+    }
 }
 
 public struct CheckInMonthDTO: Codable, Sendable {
@@ -320,6 +334,13 @@ public struct CheckInMonthDTO: Codable, Sendable {
     public var streakDays: Int
     public var monthCompletedDays: Int
     public var days: [CheckInMonthDayDTO]
+
+    public init(month: YearMonth, streakDays: Int, monthCompletedDays: Int, days: [CheckInMonthDayDTO]) {
+        self.month = month
+        self.streakDays = streakDays
+        self.monthCompletedDays = monthCompletedDays
+        self.days = days
+    }
 }
 
 public struct CheckInDetailItemDTO: Codable, Sendable, Hashable {

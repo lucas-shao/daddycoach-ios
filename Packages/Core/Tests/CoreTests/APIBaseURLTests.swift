@@ -2,15 +2,67 @@ import Wire
 import XCTest
 
 final class APIBaseURLTests: XCTestCase {
-    func testUnsetEnvironmentFallsBackToProduction() {
+    func testUnsetEnvironmentFallsBackToProductionOnDeviceDebug() {
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(environmentValue: nil, isDebug: true, isSimulator: false),
+            APIContract.productionBaseURL
+        )
         XCTAssertEqual(
             APIContract.resolvedBaseURL(environmentValue: nil, allowOverride: true),
             APIContract.productionBaseURL
         )
         XCTAssertEqual(APIContract.productionBaseURL, "https://daddycoach.me/api/v1")
+        XCTAssertEqual(APIContract.localSimulatorBaseURL, "http://127.0.0.1:8080/api/v1")
     }
 
-    func testValidLocalHTTPURLOverridesWhenAllowed() {
+    func testSimulatorDebugDefaultsToLocalBackendWhenUnsetEmptyOrInvalid() {
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(environmentValue: nil, isDebug: true, isSimulator: true),
+            APIContract.localSimulatorBaseURL
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(environmentValue: "", isDebug: true, isSimulator: true),
+            APIContract.localSimulatorBaseURL
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(environmentValue: "   ", isDebug: true, isSimulator: true),
+            APIContract.localSimulatorBaseURL
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(environmentValue: "not-a-url", isDebug: true, isSimulator: true),
+            APIContract.localSimulatorBaseURL
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(environmentValue: "ftp://127.0.0.1:8080/api/v1", isDebug: true, isSimulator: true),
+            APIContract.localSimulatorBaseURL
+        )
+    }
+
+    func testValidOverrideWinsOnSimulatorAndDeviceDebug() {
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(
+                environmentValue: "http://127.0.0.1:8080/api/v1",
+                isDebug: true,
+                isSimulator: true
+            ),
+            "http://127.0.0.1:8080/api/v1"
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(
+                environmentValue: "https://daddycoach.me/api/v1",
+                isDebug: true,
+                isSimulator: true
+            ),
+            APIContract.productionBaseURL
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(
+                environmentValue: "http://192.168.1.20:8080/api/v1",
+                isDebug: true,
+                isSimulator: true
+            ),
+            "http://192.168.1.20:8080/api/v1"
+        )
         XCTAssertEqual(
             APIContract.resolvedBaseURL(
                 environmentValue: "http://127.0.0.1:8080/api/v1",
@@ -38,13 +90,14 @@ final class APIBaseURLTests: XCTestCase {
         XCTAssertEqual(
             APIContract.resolvedBaseURL(
                 environmentValue: "http://127.0.0.1:8080/api/v1///",
-                allowOverride: true
+                isDebug: true,
+                isSimulator: true
             ),
             "http://127.0.0.1:8080/api/v1"
         )
     }
 
-    func testInvalidValuesFallBackToProduction() {
+    func testInvalidValuesFallBackToProductionOnDeviceDebug() {
         let invalid = [
             "",
             "   ",
@@ -65,7 +118,7 @@ final class APIBaseURLTests: XCTestCase {
         }
     }
 
-    func testReleaseModeIgnoresOverride() {
+    func testReleaseModeIgnoresOverrideAndSimulatorFlag() {
         XCTAssertEqual(
             APIContract.resolvedBaseURL(
                 environmentValue: "http://127.0.0.1:8080/api/v1",
@@ -80,15 +133,45 @@ final class APIBaseURLTests: XCTestCase {
             ),
             APIContract.productionBaseURL
         )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(
+                environmentValue: nil,
+                isDebug: false,
+                isSimulator: true
+            ),
+            APIContract.productionBaseURL
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(
+                environmentValue: "http://127.0.0.1:8080/api/v1",
+                isDebug: false,
+                isSimulator: true
+            ),
+            APIContract.productionBaseURL
+        )
+        XCTAssertEqual(
+            APIContract.resolvedBaseURL(
+                environmentValue: nil,
+                isDebug: false,
+                isSimulator: false
+            ),
+            APIContract.productionBaseURL
+        )
     }
 
     func testDebugBuildReadsProcessDefaultWhenUnset() {
         #if DEBUG
+        #if targetEnvironment(simulator)
+        let isSimulator = true
+        #else
+        let isSimulator = false
+        #endif
         XCTAssertEqual(
             APIContract.baseURL,
             APIContract.resolvedBaseURL(
                 environmentValue: ProcessInfo.processInfo.environment[APIContract.debugBaseURLEnvironmentKey],
-                allowOverride: true
+                isDebug: true,
+                isSimulator: isSimulator
             )
         )
         #else
