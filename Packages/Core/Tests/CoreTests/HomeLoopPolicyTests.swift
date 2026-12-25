@@ -25,6 +25,70 @@ final class HomeLoopPolicyTests: XCTestCase {
         XCTAssertEqual(IncompleteReasonPolicy.successCopy(serverMessage: "  "), ProductCopy.incompleteReasonSuccess)
     }
 
+    func testHomeIncompleteEntryHidesOnRestDayAndAllCompleted() {
+        XCTAssertFalse(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "rest", mandatory: [], optional: [])
+        )
+        XCTAssertFalse(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "unplanned", mandatory: [], optional: [])
+        )
+        XCTAssertEqual(
+            IncompleteReasonPolicy.remainingCount(mandatory: [], optional: []),
+            0
+        )
+
+        let completed = [
+            IncompletePlanItemState(planItemId: "p1", name: "钢琴", status: "completed", explained: false),
+            IncompletePlanItemState(planItemId: "p2", name: "英文", status: "completed", explained: false)
+        ]
+        XCTAssertFalse(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "planned", mandatory: completed, optional: [])
+        )
+        XCTAssertFalse(IncompleteReasonPolicy.canSubmitExplanation(remainingCount: 0, isUpdatingExisting: false))
+        XCTAssertEqual(IncompleteReasonPolicy.nothingToExplainCopy, "今天没有需要说明的计划项")
+    }
+
+    func testHomeIncompleteEntryShowsWhenUnfinishedItemsRemain() {
+        let items = [
+            IncompletePlanItemState(planItemId: "p1", name: "钢琴", status: "completed", explained: false),
+            IncompletePlanItemState(planItemId: "p2", name: "英文", status: "pending", explained: false)
+        ]
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "planned", mandatory: items, optional: [])
+        )
+        XCTAssertEqual(IncompleteReasonPolicy.remainingCount(mandatory: items, optional: []), 1)
+        XCTAssertTrue(IncompleteReasonPolicy.canSubmitExplanation(remainingCount: 1, isUpdatingExisting: false))
+    }
+
+    func testExplainedItemsBoundaryForHomeEntryAndSubmit() {
+        let partialExplained = [
+            IncompletePlanItemState(planItemId: "p1", name: "英文", status: "pending", explained: true),
+            IncompletePlanItemState(planItemId: "p2", name: "跳绳", status: "pending", explained: false)
+        ]
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowHomeEntry(
+                planState: "planned",
+                mandatory: [partialExplained[0]],
+                optional: [partialExplained[1]]
+            )
+        )
+        XCTAssertEqual(
+            IncompleteReasonPolicy.remainingItems(partialExplained).map(\.planItemId),
+            ["p2"]
+        )
+
+        let allExplained = [
+            IncompletePlanItemState(planItemId: "p1", name: "英文", status: "pending", explained: true),
+            IncompletePlanItemState(planItemId: "p2", name: "跳绳", status: "pending", explained: true)
+        ]
+        XCTAssertFalse(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "planned", mandatory: allExplained, optional: [])
+        )
+        XCTAssertEqual(IncompleteReasonPolicy.remainingCount(mandatory: allExplained, optional: []), 0)
+        XCTAssertTrue(IncompleteReasonPolicy.canSubmitExplanation(remainingCount: 0, isUpdatingExisting: true))
+        XCTAssertFalse(IncompleteReasonPolicy.canSubmitExplanation(remainingCount: 0, isUpdatingExisting: false))
+    }
+
     func testSwapHiddenWhenStartedCompletedExplainedOrUsed() {
         var snapshot = OptionalSwapSnapshot(
             assignmentId: "a",

@@ -43,8 +43,53 @@ public enum ActivityRecordPolicy {
     }
 }
 
+public struct IncompletePlanItemState: Hashable, Sendable {
+    public var planItemId: String
+    public var name: String
+    public var status: String
+    public var explained: Bool
+
+    public init(planItemId: String, name: String, status: String, explained: Bool) {
+        self.planItemId = planItemId
+        self.name = name
+        self.status = status
+        self.explained = explained
+    }
+}
+
 public enum IncompleteReasonPolicy {
     public static let maxDurationSec: Double = 30
+    public static let nothingToExplainCopy = "今天没有需要说明的计划项"
+
+    /// 尚未完成、且还没有说明原因的正式计划项。
+    public static func remainingItems(_ items: [IncompletePlanItemState]) -> [IncompletePlanItemState] {
+        items.filter { $0.status != PlanItemStatus.completed.rawValue && !$0.explained }
+    }
+
+    public static func remainingCount(
+        mandatory: [IncompletePlanItemState],
+        optional: [IncompletePlanItemState]
+    ) -> Int {
+        remainingItems(mandatory + optional).count
+    }
+
+    /// 首页是否展示「今天完不成？语音告诉爸爸」。
+    /// 休息日或未排期且没有未完成项、当日计划已全部完成、或剩余项均已说明时不展示。
+    public static func shouldShowHomeEntry(
+        planState: String?,
+        mandatory: [IncompletePlanItemState],
+        optional: [IncompletePlanItemState]
+    ) -> Bool {
+        _ = planState
+        return remainingCount(mandatory: mandatory, optional: optional) > 0
+    }
+
+    public static func canSubmitExplanation(
+        remainingCount: Int,
+        isUpdatingExisting: Bool
+    ) -> Bool {
+        remainingCount > 0 || isUpdatingExisting
+    }
 
     public static func canSubmit(voiceMediaId: String?, localVoicePath: String?, reasonTag: String?, transcript: String?) -> Bool {
         let hasVoice = !(voiceMediaId ?? "").isEmpty || !(localVoicePath ?? "").isEmpty
