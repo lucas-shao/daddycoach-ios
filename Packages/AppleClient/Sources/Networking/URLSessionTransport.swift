@@ -35,13 +35,19 @@ public struct URLSessionTransport: HTTPTransport {
         for (key, value) in request.headers {
             urlRequest.setValue(value, forHTTPHeaderField: key)
         }
-        let (data, response) = try await session.data(for: urlRequest)
-        let http = response as? HTTPURLResponse
-        var headers: [String: String] = [:]
-        http?.allHeaderFields.forEach { key, value in
-            headers[String(describing: key)] = String(describing: value)
+        do {
+            let (data, response) = try await session.data(for: urlRequest)
+            let http = response as? HTTPURLResponse
+            var headers: [String: String] = [:]
+            http?.allHeaderFields.forEach { key, value in
+                headers[String(describing: key)] = String(describing: value)
+            }
+            return HTTPResponse(statusCode: http?.statusCode ?? 0, headers: headers, body: data)
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.transport(String(describing: error))
         }
-        return HTTPResponse(statusCode: http?.statusCode ?? 0, headers: headers, body: data)
     }
 
     private func trim(_ path: String) -> String {

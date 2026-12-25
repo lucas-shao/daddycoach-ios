@@ -82,6 +82,8 @@ required_files=(
   Packages/Core/Sources/Algorithms/WrongBookPolicy.swift
   Packages/Core/Sources/Algorithms/ChallengePolicy.swift
   Packages/Core/Sources/Algorithms/ParentGatePolicy.swift
+  Packages/Core/Sources/Algorithms/PairingErrorPolicy.swift
+  Packages/Core/Tests/CoreTests/PairingErrorPolicyTests.swift
   Packages/Core/Sources/Wire/JobResults.swift
   Packages/Core/Sources/Wire/MultipartForm.swift
   Packages/Core/Tests/CoreTests/Phase3ContractTests.swift
