@@ -98,8 +98,20 @@ public enum Endpoints {
         return Endpoint(method: HTTPMethod.get, path: "/activity-records", query: query)
     }
 
+    public static func patchActivityRecord(id: String, body: PatchActivityRecordRequest) throws -> Endpoint<ActivityRecordResponse> {
+        Endpoint(method: HTTPMethod.patch, path: "/activity-records/\(id)", body: try JSONBody.encode(body))
+    }
+
+    public static func deleteActivityRecord(id: String, version: Int) -> Endpoint<EmptyData> {
+        Endpoint(method: HTTPMethod.delete, path: "/activity-records/\(id)", query: ["version": String(version)])
+    }
+
     public static func personalBests() -> Endpoint<PageDTO<PersonalBestItemDTO>> {
         Endpoint(method: HTTPMethod.get, path: "/personal-bests")
+    }
+
+    public static func personalBestEvents(typeId: String) -> Endpoint<PersonalBestEventsDTO> {
+        Endpoint(method: HTTPMethod.get, path: "/personal-bests/\(typeId)/events")
     }
 
     public static func celebrationReceipt(eventId: String, body: CelebrationReceiptRequest) throws -> Endpoint<EmptyData> {

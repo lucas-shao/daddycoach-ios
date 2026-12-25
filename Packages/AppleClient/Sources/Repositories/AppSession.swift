@@ -35,6 +35,7 @@ public final class AppSession {
     public var parentTokenExpiresAt: Date?
     public var playback = PlaybackProgress()
     public var activityTypes: [ActivityTypeDTO] = []
+    public var activityTypeCatalog: [ActivityTypeDTO] = []
     public var optionalAssignment: DailyOptionalAssignmentDTO?
     public var lastSwapNote: String?
     public var celebration: ActivityRecordResponse?
@@ -289,11 +290,14 @@ public final class AppSession {
         do {
             let delivery = try await authorizedClient().send(Endpoints.activityTypes(), idempotencyKey: nil)
             if case .finished(let page) = delivery {
+                activityTypeCatalog = page.items
                 activityTypes = page.items.filter(\.isActive)
             }
         } catch {
             if activityTypes.isEmpty {
-                activityTypes = presetActivityTypes()
+                let presets = presetActivityTypes()
+                activityTypes = presets
+                activityTypeCatalog = presets
             }
         }
     }
@@ -310,7 +314,12 @@ public final class AppSession {
     }
 
     public func playDadNote() async {
-        guard let note = home?.dadNote, let mediaId = note.audioMediaId else { return }
+        guard let note = home?.dadNote else { return }
+        await playDadNote(note)
+    }
+
+    public func playDadNote(_ note: DadNoteDTO) async {
+        guard let mediaId = note.audioMediaId else { return }
         if playback.mediaId == mediaId, playback.isPlaying {
             audio.pausePlayback()
             playback.isPlaying = false

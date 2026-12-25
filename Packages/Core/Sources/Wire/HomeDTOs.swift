@@ -266,19 +266,44 @@ public struct CreateActivityTypeRequest: Codable, Sendable {
         self.metricType = metricType
         self.unit = unit
     }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(name, forKey: .name)
+        try container.encode(iconKey, forKey: .iconKey)
+        try container.encode(metricType, forKey: .metricType)
+        try container.encodeIfPresent(unit, forKey: .unit)
+    }
 }
 
 public struct PatchActivityTypeRequest: Codable, Sendable {
     public var version: Int
     public var name: String?
+    public var iconKey: String?
     public var isActive: Bool?
     public var removeFutureItems: Bool?
 
-    public init(version: Int, name: String? = nil, isActive: Bool? = nil, removeFutureItems: Bool? = nil) {
+    public init(
+        version: Int,
+        name: String? = nil,
+        iconKey: String? = nil,
+        isActive: Bool? = nil,
+        removeFutureItems: Bool? = nil
+    ) {
         self.version = version
         self.name = name
+        self.iconKey = iconKey
         self.isActive = isActive
         self.removeFutureItems = removeFutureItems
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        try container.encodeIfPresent(name, forKey: .name)
+        try container.encodeIfPresent(iconKey, forKey: .iconKey)
+        try container.encodeIfPresent(isActive, forKey: .isActive)
+        try container.encodeIfPresent(removeFutureItems, forKey: .removeFutureItems)
     }
 }
 
@@ -297,7 +322,7 @@ public struct CheckInMonthDTO: Codable, Sendable {
     public var days: [CheckInMonthDayDTO]
 }
 
-public struct CheckInDetailItemDTO: Codable, Sendable {
+public struct CheckInDetailItemDTO: Codable, Sendable, Hashable {
     public var planItemId: String
     public var name: String
     public var status: String
@@ -307,11 +332,76 @@ public struct CheckInDetailItemDTO: Codable, Sendable {
     public var explained: Bool?
     public var completedLater: Bool?
     public var assignmentNote: String?
+
+    public init(
+        planItemId: String,
+        name: String,
+        status: String,
+        completedAt: String?,
+        result: ActivityResultDTO?,
+        isBreakthrough: Bool?,
+        explained: Bool?,
+        completedLater: Bool?,
+        assignmentNote: String?
+    ) {
+        self.planItemId = planItemId
+        self.name = name
+        self.status = status
+        self.completedAt = completedAt
+        self.result = result
+        self.isBreakthrough = isBreakthrough
+        self.explained = explained
+        self.completedLater = completedLater
+        self.assignmentNote = assignmentNote
+    }
 }
 
-public struct ActivityResultDTO: Codable, Sendable {
+public struct ActivityResultDTO: Codable, Sendable, Hashable {
     public var value: Int?
     public var unit: String?
+}
+
+public struct CheckInActivityDTO: Codable, Sendable, Hashable {
+    public var id: String
+    public var activityTypeId: String?
+    public var name: String?
+    public var value: Int?
+    public var unit: String?
+    public var completedAt: String?
+    public var businessDate: BusinessDate?
+    public var source: String?
+    public var isBreakthrough: Bool?
+    public var version: Int?
+
+    public init(
+        id: String,
+        activityTypeId: String? = nil,
+        name: String? = nil,
+        value: Int? = nil,
+        unit: String? = nil,
+        completedAt: String? = nil,
+        businessDate: BusinessDate? = nil,
+        source: String? = nil,
+        isBreakthrough: Bool? = nil,
+        version: Int? = nil
+    ) {
+        self.id = id
+        self.activityTypeId = activityTypeId
+        self.name = name
+        self.value = value
+        self.unit = unit
+        self.completedAt = completedAt
+        self.businessDate = businessDate
+        self.source = source
+        self.isBreakthrough = isBreakthrough
+        self.version = version
+    }
+}
+
+public struct CheckInChallengeDTO: Codable, Sendable, Hashable {
+    public var available: Bool?
+    public var total: Int
+    public var completed: Int
 }
 
 public struct CheckInDetailDTO: Codable, Sendable {
@@ -319,7 +409,36 @@ public struct CheckInDetailDTO: Codable, Sendable {
     public var checkIn: CheckInDTO
     public var mandatory: [CheckInDetailItemDTO]
     public var optional: [CheckInDetailItemDTO]
-    public var activities: [JSONValue]
-    public var challenge: HomeChallengeDTO?
+    public var activities: [CheckInActivityDTO]
+    public var challenge: CheckInChallengeDTO?
     public var dadNote: DadNoteDTO?
+
+    public init(
+        businessDate: BusinessDate,
+        checkIn: CheckInDTO,
+        mandatory: [CheckInDetailItemDTO],
+        optional: [CheckInDetailItemDTO],
+        activities: [CheckInActivityDTO],
+        challenge: CheckInChallengeDTO?,
+        dadNote: DadNoteDTO?
+    ) {
+        self.businessDate = businessDate
+        self.checkIn = checkIn
+        self.mandatory = mandatory
+        self.optional = optional
+        self.activities = activities
+        self.challenge = challenge
+        self.dadNote = dadNote
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        businessDate = try container.decode(BusinessDate.self, forKey: .businessDate)
+        checkIn = try container.decode(CheckInDTO.self, forKey: .checkIn)
+        mandatory = try container.decodeIfPresent([CheckInDetailItemDTO].self, forKey: .mandatory) ?? []
+        optional = try container.decodeIfPresent([CheckInDetailItemDTO].self, forKey: .optional) ?? []
+        activities = try container.decodeIfPresent([CheckInActivityDTO].self, forKey: .activities) ?? []
+        challenge = try container.decodeIfPresent(CheckInChallengeDTO.self, forKey: .challenge)
+        dadNote = try container.decodeIfPresent(DadNoteDTO.self, forKey: .dadNote)
+    }
 }

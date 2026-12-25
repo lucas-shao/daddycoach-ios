@@ -83,7 +83,13 @@ required_files=(
   Packages/Core/Sources/Algorithms/ChallengePolicy.swift
   Packages/Core/Sources/Algorithms/ParentGatePolicy.swift
   Packages/Core/Sources/Algorithms/PairingErrorPolicy.swift
+  Packages/Core/Sources/Algorithms/ActivityTypePolicy.swift
+  Packages/Core/Sources/Algorithms/ActivityTypeErrorPolicy.swift
+  Packages/Core/Sources/Algorithms/ActivityHistoryPolicy.swift
+  Packages/Core/Sources/Algorithms/PersonalBestPolicy.swift
+  Packages/Core/Sources/Algorithms/GrowthDailyDetailPolicy.swift
   Packages/Core/Tests/CoreTests/PairingErrorPolicyTests.swift
+  Packages/Core/Tests/CoreTests/GrowthAndActivityPagesTests.swift
   Packages/Core/Sources/Wire/JobResults.swift
   Packages/Core/Sources/Wire/MultipartForm.swift
   Packages/Core/Tests/CoreTests/Phase3ContractTests.swift
@@ -96,6 +102,11 @@ required_files=(
   Packages/AppleClient/Sources/Features/Home/HomeView.swift
   Packages/AppleClient/Sources/Features/WeeklyPlan/WeeklyPlanView.swift
   Packages/AppleClient/Sources/Features/Activity/RecordViews.swift
+  Packages/AppleClient/Sources/Features/Activity/ActivityTypeManageView.swift
+  Packages/AppleClient/Sources/Features/Growth/GrowthDailyDetailView.swift
+  Packages/AppleClient/Sources/Features/Growth/ActivityHistoryView.swift
+  Packages/AppleClient/Sources/Features/Growth/PersonalBestViews.swift
+  Packages/AppleClient/Sources/Repositories/AppSession+Growth.swift
   Packages/AppleClient/Sources/Features/Reason/IncompleteReasonView.swift
   Packages/AppleClient/Sources/Features/Celebration/CelebrationView.swift
   Packages/AppleClient/Sources/Features/Capture/CaptureFlowView.swift
@@ -110,6 +121,13 @@ required_files=(
 for f in "${required_files[@]}"; do
   test -f "$f" || { echo "missing $f"; exit 1; }
 done
+
+echo "== no PlaceholderPage leftovers =="
+if grep -R --include='*.swift' -n 'PlaceholderPage' Packages App UITests >/dev/null; then
+  echo "PlaceholderPage should be fully removed"
+  grep -R --include='*.swift' -n 'PlaceholderPage' Packages App UITests
+  exit 1
+fi
 
 echo "== no committed xcodeproj =="
 if git ls-files | grep -q '\.xcodeproj'; then

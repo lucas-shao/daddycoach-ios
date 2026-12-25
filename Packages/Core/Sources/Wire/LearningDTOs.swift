@@ -32,9 +32,10 @@ public struct CreateActivityRecordRequest: Codable, Sendable {
     }
 }
 
-public struct ActivityRecordDTO: Codable, Sendable {
+public struct ActivityRecordDTO: Codable, Sendable, Hashable {
     public var id: String
     public var activityTypeId: String
+    public var name: String?
     public var value: Int?
     public var unit: String?
     public var completedAt: String
@@ -42,6 +43,49 @@ public struct ActivityRecordDTO: Codable, Sendable {
     public var source: String
     public var isBreakthrough: Bool
     public var version: Int
+
+    public init(
+        id: String,
+        activityTypeId: String,
+        name: String? = nil,
+        value: Int?,
+        unit: String?,
+        completedAt: String,
+        businessDate: BusinessDate,
+        source: String,
+        isBreakthrough: Bool,
+        version: Int
+    ) {
+        self.id = id
+        self.activityTypeId = activityTypeId
+        self.name = name
+        self.value = value
+        self.unit = unit
+        self.completedAt = completedAt
+        self.businessDate = businessDate
+        self.source = source
+        self.isBreakthrough = isBreakthrough
+        self.version = version
+    }
+}
+
+public struct PatchActivityRecordRequest: Codable, Sendable {
+    public var version: Int
+    public var value: Int?
+    public var outlierConfirmToken: String?
+
+    public init(version: Int, value: Int?, outlierConfirmToken: String? = nil) {
+        self.version = version
+        self.value = value
+        self.outlierConfirmToken = outlierConfirmToken
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        try container.encodeIfPresent(value, forKey: .value)
+        try container.encode(outlierConfirmToken, forKey: .outlierConfirmToken)
+    }
 }
 
 public struct PersonalBestDTO: Codable, Sendable {
@@ -51,8 +95,11 @@ public struct PersonalBestDTO: Codable, Sendable {
     public var recordId: String?
 }
 
-public struct BreakthroughEventDTO: Codable, Sendable {
+public struct BreakthroughEventDTO: Codable, Sendable, Hashable {
     public var id: String?
+    public var activityTypeId: String?
+    public var name: String?
+    public var unit: String?
     public var previousValue: Int
     public var newValue: Int
     public var delta: Int
@@ -86,7 +133,7 @@ public struct ActivityRecordResponse: Codable, Sendable {
     public var celebration: CelebrationDTO?
 }
 
-public struct PersonalBestItemDTO: Codable, Sendable {
+public struct PersonalBestItemDTO: Codable, Sendable, Hashable {
     public var activityTypeId: String
     public var name: String
     public var unit: String?
@@ -94,6 +141,53 @@ public struct PersonalBestItemDTO: Codable, Sendable {
     public var achievedAt: String?
     public var recordId: String?
     public var recentEvents: [BreakthroughEventDTO]?
+}
+
+/// `GET /personal-bests/{typeId}/events`：契约写明「历史突破序列（最新在前）」。
+/// 兼容 `{ items, nextCursor }` 分页信封，以及直接返回 `events` 数组的形态。
+public struct PersonalBestEventsDTO: Codable, Sendable {
+    public var items: [BreakthroughEventDTO]
+    public var nextCursor: String?
+
+    public init(items: [BreakthroughEventDTO], nextCursor: String? = nil) {
+        self.items = items
+        self.nextCursor = nextCursor
+    }
+
+    public init(from decoder: Decoder) throws {
+        if let page = try? PageDTO<BreakthroughEventDTO>(from: decoder) {
+            items = page.items
+            nextCursor = page.nextCursor
+            return
+        }
+        if var unkeyed = try? decoder.unkeyedContainer() {
+            var decoded: [BreakthroughEventDTO] = []
+            while !unkeyed.isAtEnd {
+                decoded.append(try unkeyed.decode(BreakthroughEventDTO.self))
+            }
+            items = decoded
+            nextCursor = nil
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let events = try container.decodeIfPresent([BreakthroughEventDTO].self, forKey: .events) {
+            items = events
+            nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
+            return
+        }
+        items = try container.decodeIfPresent([BreakthroughEventDTO].self, forKey: .items) ?? []
+        nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(items, forKey: .items)
+        try container.encodeIfPresent(nextCursor, forKey: .nextCursor)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case items, events, nextCursor
+    }
 }
 
 public struct CelebrationReceiptRequest: Codable, Sendable {
