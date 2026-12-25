@@ -7,7 +7,7 @@ public struct URLSessionTransport: HTTPTransport {
     private let session: URLSession
     private let baseURL: URL
 
-    public init(baseURL: URL = URL(string: APIContract.baseURL)!, session: URLSession? = nil) {
+    public init(baseURL: URL = APIContract.baseURLValue, session: URLSession? = nil) {
         self.baseURL = baseURL
         if let session {
             self.session = session
@@ -74,7 +74,7 @@ public actor MediaPlaybackService {
 
     public func downloadPlayback(mediaId: String, deviceToken: String?) async throws -> Data {
         let ticket = try await playback(mediaId: mediaId)
-        guard let url = URL(string: ticket.playbackURL) else {
+        guard let url = APIContract.resolveMediaURL(ticket.playbackURL) else {
             throw APIError.transport("invalid playback url")
         }
         var request = URLRequest(url: url)
