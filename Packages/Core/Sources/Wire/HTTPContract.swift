@@ -15,8 +15,82 @@ public enum HTTPMethod {
 }
 
 public enum APIContract {
-    public static let baseURL = "https://daddycoach.me/api/v1"
+    /// 线上默认基址。Release 构建固定使用该值。
+    public static let productionBaseURL = "https://daddycoach.me/api/v1"
+    /// Debug 构建可通过该进程环境变量覆盖 `baseURL`。
+    public static let debugBaseURLEnvironmentKey = "DADDYCOACH_API_BASE_URL"
     public static let authorizationHeader = "Authorization"
+
+    /// 解析后的 API 基址。Debug 下读取 `DADDYCOACH_API_BASE_URL`；未设置、非法或 Release 时回退线上地址。
+    public static var baseURL: String {
+        #if DEBUG
+        resolvedBaseURL(
+            environmentValue: ProcessInfo.processInfo.environment[debugBaseURLEnvironmentKey],
+            allowOverride: true
+        )
+        #else
+        productionBaseURL
+        #endif
+    }
+
+    public static var baseURLValue: URL {
+        URL(string: baseURL) ?? URL(string: productionBaseURL)!
+    }
+
+    /// 纯函数：便于单测覆盖 Debug 覆盖与 Release 固定线上地址。
+    /// `allowOverride == false` 时忽略环境变量，始终返回 `productionBaseURL`。
+    public static func resolvedBaseURL(environmentValue: String?, allowOverride: Bool) -> String {
+        guard allowOverride else { return productionBaseURL }
+        guard let raw = environmentValue else { return productionBaseURL }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return productionBaseURL }
+        return normalizedAPIBaseURL(trimmed) ?? productionBaseURL
+    }
+
+    /// 将绝对或相对媒体地址解析为可请求 URL。相对路径拼到当前 `baseURL`。
+    public static func resolveMediaURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let absolute = URL(string: trimmed),
+           let scheme = absolute.scheme?.lowercased(),
+           scheme == "http" || scheme == "https",
+           let host = absolute.host,
+           !host.isEmpty {
+            return absolute
+        }
+        return URL(string: trimmed, relativeTo: baseURLValue)?.absoluteURL
+    }
+
+    /// 合法 `http` / `https` 且含 host 时返回去掉首尾空白与多余尾部斜杠的基址，否则 `nil`。
+    public static func normalizedAPIBaseURL(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard var components = URLComponents(string: trimmed) else { return nil }
+        guard let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return nil
+        }
+        guard let host = components.host, !host.isEmpty else { return nil }
+        guard components.user == nil, components.password == nil else { return nil }
+        guard components.query == nil, components.fragment == nil else { return nil }
+
+        components.scheme = scheme
+        var path = components.percentEncodedPath
+        while path.hasSuffix("/") {
+            path.removeLast()
+        }
+        components.percentEncodedPath = path
+
+        let hostPart = host.contains(":") ? "[\(host)]" : host
+        var result = "\(scheme)://\(hostPart)"
+        if let port = components.port {
+            result += ":\(port)"
+        }
+        if !path.isEmpty {
+            result += path.hasPrefix("/") ? path : "/\(path)"
+        }
+        return result
+    }
+
     public static let idempotencyHeader = "Idempotency-Key"
     public static let parentVerificationHeader = "X-Parent-Verification"
     public static let requestIdHeader = "X-Request-Id"

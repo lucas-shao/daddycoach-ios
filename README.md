@@ -32,6 +32,12 @@ xcodebuild -project DaddyCoach.xcodeproj -scheme DaddyCoach \
 
 用本机模拟器名称替换 destination。也可在 Xcode 打开 `DaddyCoach.xcodeproj`，选 iPad 模拟器后 Run。
 
+## 本机后端联调（Debug）
+
+1. `xcodegen generate --spec project.yml` 后，在 Xcode Scheme → Run → Arguments → Environment Variables 添加 `DADDYCOACH_API_BASE_URL`。
+2. 值设为 `http://127.0.0.1:8080/api/v1`（仅 Debug 生效；未设置、非法或 Release 仍走 `https://daddycoach.me/api/v1`）。
+3. 用 iPad 模拟器 Run，客户端请求本机 `8080`；Info.plist 仅放开本地网络 ATS（`NSAllowsLocalNetworking`），未开启全局任意加载。
+
 ## 运行测试
 
 ```bash
@@ -59,7 +65,7 @@ xcodebuild -project DaddyCoach.xcodeproj -scheme DaddyCoach \
 11. 相机 / 麦克风 / 语音识别仅在首次使用对应功能时申请。PhotosPicker 只读取用户选中项。
 12. 本地通知按 Asia/Shanghai 预排未来 14 天；点击通知回到今日并突出未完成项。
 
-后端基址：`https://daddycoach.me/api/v1`。
+后端基址默认：`https://daddycoach.me/api/v1`。Debug 模拟器可用 Scheme 环境变量 `DADDYCOACH_API_BASE_URL` 覆盖为本机地址。
 
 ## 工程结构
 

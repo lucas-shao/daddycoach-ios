@@ -18,6 +18,8 @@ except ImportError:
         "NSPhotoLibraryUsageDescription",
         "NSMicrophoneUsageDescription",
         "NSSpeechRecognitionUsageDescription",
+        "NSAppTransportSecurity",
+        "NSAllowsLocalNetworking",
         "UIInterfaceOrientationLandscapeLeft",
         "UIInterfaceOrientationPortrait",
         "Packages/Core",
@@ -26,6 +28,9 @@ except ImportError:
     missing = [k for k in required if k not in text]
     if missing:
         print("MISSING", missing)
+        sys.exit(1)
+    if "NSAllowsArbitraryLoads" in text:
+        print("NSAllowsArbitraryLoads must not be enabled")
         sys.exit(1)
     print("project.yml key checks passed")
     sys.exit(0)
@@ -41,6 +46,10 @@ for key in [
     "NSSpeechRecognitionUsageDescription",
 ]:
     assert key in props and props[key], key
+ats = props.get("NSAppTransportSecurity")
+assert isinstance(ats, dict), "NSAppTransportSecurity"
+assert ats.get("NSAllowsLocalNetworking") is True, "NSAllowsLocalNetworking"
+assert "NSAllowsArbitraryLoads" not in ats, "NSAllowsArbitraryLoads must not be set"
 orients = props["UISupportedInterfaceOrientations~ipad"]
 for item in [
     "UIInterfaceOrientationLandscapeLeft",
@@ -76,6 +85,7 @@ required_files=(
   Packages/Core/Sources/Wire/JobResults.swift
   Packages/Core/Sources/Wire/MultipartForm.swift
   Packages/Core/Tests/CoreTests/Phase3ContractTests.swift
+  Packages/Core/Tests/CoreTests/APIBaseURLTests.swift
   Packages/AppleClient/Package.swift
   Packages/AppleClient/Sources/DesignSystem/DesignTokens.swift
   Packages/AppleClient/Sources/Persistence/SwiftDataModels.swift

@@ -72,6 +72,8 @@ targets:
         NSPhotoLibraryUsageDescription: 从相册选出一张题目或课本照片，仅处理你选中的那一张。
         NSMicrophoneUsageDescription: 跟读、说明原因或语音问问时，需要使用麦克风。
         NSSpeechRecognitionUsageDescription: 语音问问和跟读识别在 iPad 本地完成，不会把原声发到云端识别。
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UIBackgroundModes: []
   DaddyCoachUITests:
     type: bundle.ui-testing
