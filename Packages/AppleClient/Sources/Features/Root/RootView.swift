@@ -29,6 +29,7 @@ public struct RootView: View {
         .task {
             if session.isBound {
                 await session.refreshBootstrap()
+                await session.loadDadAvatarImage()
                 await session.refreshHome()
                 await session.drainOutbox()
             }

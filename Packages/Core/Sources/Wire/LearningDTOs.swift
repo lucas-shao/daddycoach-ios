@@ -109,6 +109,11 @@ public struct BreakthroughEventDTO: Codable, Sendable, Hashable {
 public struct CelebrationPhotoDTO: Codable, Sendable {
     public var id: String
     public var mediaId: String
+
+    public init(id: String, mediaId: String) {
+        self.id = id
+        self.mediaId = mediaId
+    }
 }
 
 public struct CelebrationDTO: Codable, Sendable {
@@ -116,6 +121,26 @@ public struct CelebrationDTO: Codable, Sendable {
     public var photo: CelebrationPhotoDTO?
     public var voiceClip: CelebrationPhotoDTO?
     public var alsoCheckedIn: Bool
+
+    public init(
+        eventId: String,
+        photo: CelebrationPhotoDTO? = nil,
+        voiceClip: CelebrationPhotoDTO? = nil,
+        alsoCheckedIn: Bool = false
+    ) {
+        self.eventId = eventId
+        self.photo = photo
+        self.voiceClip = voiceClip
+        self.alsoCheckedIn = alsoCheckedIn
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        eventId = try container.decode(String.self, forKey: .eventId)
+        photo = try container.decodeIfPresent(CelebrationPhotoDTO.self, forKey: .photo)
+        voiceClip = try container.decodeIfPresent(CelebrationPhotoDTO.self, forKey: .voiceClip)
+        alsoCheckedIn = try container.decodeIfPresent(Bool.self, forKey: .alsoCheckedIn) ?? false
+    }
 }
 
 public struct AffectedTaskDTO: Codable, Sendable {
@@ -868,6 +893,35 @@ public struct DadVoiceClipDTO: Codable, Sendable {
     public var source: String
     public var isActive: Bool
     public var version: Int
+
+    public init(
+        id: String,
+        mediaId: String,
+        scene: String,
+        durationMs: Int,
+        source: String,
+        isActive: Bool,
+        version: Int
+    ) {
+        self.id = id
+        self.mediaId = mediaId
+        self.scene = scene
+        self.durationMs = durationMs
+        self.source = source
+        self.isActive = isActive
+        self.version = version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        mediaId = try container.decode(String.self, forKey: .mediaId)
+        scene = try container.decode(String.self, forKey: .scene)
+        durationMs = try container.decodeIfPresent(Int.self, forKey: .durationMs) ?? 0
+        source = try container.decodeIfPresent(String.self, forKey: .source) ?? "recorded"
+        isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? true
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+    }
 }
 
 public struct DadPhotoAssetsDTO: Codable, Sendable {

@@ -152,3 +152,19 @@ public enum PBOutcome: String, Codable, Sendable, Hashable {
     case baseline, breakthrough, tied, normal
     case notApplicable = "not_applicable"
 }
+
+/// 契约 §3：`DadPhotoAsset.scene`
+public enum DadPhotoScene: String, Codable, Sendable, Hashable {
+    case avatar
+    case pbCelebration = "pb_celebration"
+}
+
+/// 契约 §3：`DadVoiceClip.scene`
+public enum DadVoiceScene: String, Codable, Sendable, Hashable, CaseIterable {
+    case dailyGreeting = "daily_greeting"
+    case mathEncourage = "math_encourage"
+    case englishEncourage = "english_encourage"
+    case checkin
+    case pb
+    case incompleteComfort = "incomplete_comfort"
+}

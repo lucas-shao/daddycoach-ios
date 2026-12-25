@@ -1,6 +1,7 @@
 import Algorithms
 import Domain
 import SwiftUI
+import UIKit
 import Wire
 
 public struct HomeView: View {
@@ -58,6 +59,7 @@ public struct HomeView: View {
         }
         .task {
             await session.refreshHome()
+            await session.loadDadAvatarImage()
         }
     }
 
@@ -218,7 +220,7 @@ public struct HomeView: View {
             if session.explainedSuccessVisible {
                 DCCard(fill: DesignTokens.ColorToken.noteFill) {
                     HStack(alignment: .top, spacing: 12) {
-                        avatar.frame(width: 48, height: 48)
+                        defaultAvatar.frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: 8) {
                             Text(ProductCopy.incompleteReasonSuccess)
                                 .font(DesignTokens.FontToken.body)
@@ -328,14 +330,32 @@ public struct HomeView: View {
         Circle()
             .fill(DesignTokens.ColorToken.noteFill)
             .frame(width: 72, height: 72)
-            .overlay(
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .padding(8)
-                    .foregroundStyle(DesignTokens.ColorToken.dad)
-            )
+            .overlay {
+                if let image = session.dadAvatarImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    defaultAvatarIcon
+                }
+            }
+            .clipShape(Circle())
             .accessibilityLabel("爸爸头像")
+    }
+
+    private var defaultAvatar: some View {
+        Circle()
+            .fill(DesignTokens.ColorToken.noteFill)
+            .overlay(defaultAvatarIcon)
+            .accessibilityLabel("爸爸头像")
+    }
+
+    private var defaultAvatarIcon: some View {
+        Image(systemName: "person.crop.circle.fill")
+            .resizable()
+            .scaledToFit()
+            .padding(8)
+            .foregroundStyle(DesignTokens.ColorToken.dad)
     }
 
     private var greetingTitle: String {

@@ -16,6 +16,8 @@ public final class AppSession {
     public var isBound = false
     public var nickname: String = ""
     public var dadAvatarMediaId: String?
+    public var dadAvatarImage: UIImage?
+    public var celebrationPhotoImage: UIImage?
     public var bootstrap: BootstrapDTO?
     public var home: HomeDTO?
     public var weeklyPlan: WeeklyPlanDTO?
@@ -40,6 +42,9 @@ public final class AppSession {
     public var lastSwapNote: String?
     public var celebration: ActivityRecordResponse?
     public var celebrationVoiceMediaId: String?
+    var lastCelebrationPhotoId: String?
+    var lastVoiceClipIdByScene: [String: String] = [:]
+    var dadImageCache: [String: UIImage] = [:]
     public var pendingOutboxCount = 0
     public var conflictBanner: String?
     public var mathState = MathTutorState.empty
@@ -107,6 +112,7 @@ public final class AppSession {
     private var deviceToken: String? {
         didSet { tokenBox.value = deviceToken }
     }
+    var currentDeviceToken: String? { deviceToken }
     private let transport: HTTPTransport
     private var snapshotStore: SnapshotStore?
     private var incompleteReasonStore: IncompleteReasonStore = MemoryIncompleteReasonStore()
@@ -236,6 +242,7 @@ public final class AppSession {
                 nickname = dto.child.nickname
                 familyStore.saveNickname(dto.child.nickname)
                 dadAvatarMediaId = dto.dadAvatar?.mediaId
+                await loadDadAvatarImage()
             }
         } catch APIError.deviceRevoked {
             await revokeLocal()
@@ -354,14 +361,15 @@ public final class AppSession {
     }
 
     public func playCelebrationVoice() async {
-        guard let mediaId = celebrationVoiceMediaId ?? celebration?.celebration?.voiceClip?.mediaId else { return }
+        let mediaId = await resolveCelebrationPlaybackMediaId()
+        guard let mediaId else { return }
         do {
-            let data = try await playbackService.downloadPlayback(mediaId: mediaId, deviceToken: deviceToken)
+            let data = try await loadPlaybackData(mediaId: mediaId)
             try audio.playData(data)
             playback = PlaybackProgress(current: 0, duration: 5, isPlaying: true, mediaId: mediaId)
             startProgressTimer(mediaId: mediaId)
         } catch {
-            banner = "爸爸的鼓励暂时播不了，先看看成绩吧"
+            // 缺素材、请求失败或播放失败时跳过语音，不打断庆祝。
         }
     }
 
@@ -451,6 +459,7 @@ public final class AppSession {
                 lastActivityHint = nil
                 celebration = response
                 celebrationVoiceMediaId = response.celebration?.voiceClip?.mediaId
+                celebrationPhotoImage = nil
                 if ActivityRecordPolicy.shouldCelebrate(pbOutcome: response.pbOutcome) {
                     overlay = .celebration(eventId: response.celebration?.eventId ?? response.record.id)
                 } else if response.celebration?.alsoCheckedIn == true {
@@ -962,6 +971,8 @@ public final class AppSession {
             let delivery = try await authorizedClient().send(endpoint, idempotencyKey: UUID().uuidString)
             if case .finished(let response) = delivery {
                 celebration = response
+                celebrationVoiceMediaId = response.celebration?.voiceClip?.mediaId
+                celebrationPhotoImage = nil
                 if ActivityRecordPolicy.shouldCelebrate(pbOutcome: response.pbOutcome) {
                     overlay = .celebration(eventId: response.celebration?.eventId ?? response.record.id)
                 }
@@ -991,6 +1002,10 @@ public final class AppSession {
         isBound = false
         home = nil
         bootstrap = nil
+        dadAvatarMediaId = nil
+        dadAvatarImage = nil
+        celebrationPhotoImage = nil
+        dadImageCache.removeAll()
         path.removeAll()
         overlay = nil
         await playbackService.clear()

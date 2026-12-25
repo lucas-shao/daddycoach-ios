@@ -39,6 +39,12 @@ public struct DadAvatarDTO: Codable, Sendable {
     public var id: String
     public var mediaId: String
     public var version: Int?
+
+    public init(id: String, mediaId: String, version: Int? = nil) {
+        self.id = id
+        self.mediaId = mediaId
+        self.version = version
+    }
 }
 
 public struct DadPhotoDTO: Codable, Sendable {
@@ -49,6 +55,24 @@ public struct DadPhotoDTO: Codable, Sendable {
     public var displayOrder: Int?
     public var isActive: Bool?
     public var version: Int?
+
+    public init(
+        id: String,
+        mediaId: String,
+        scene: String,
+        expression: String? = nil,
+        displayOrder: Int? = nil,
+        isActive: Bool? = nil,
+        version: Int? = nil
+    ) {
+        self.id = id
+        self.mediaId = mediaId
+        self.scene = scene
+        self.expression = expression
+        self.displayOrder = displayOrder
+        self.isActive = isActive
+        self.version = version
+    }
 }
 
 public struct FeaturesDTO: Codable, Sendable {
@@ -66,6 +90,41 @@ public struct BootstrapDTO: Codable, Sendable {
     public var activityTypesVersion: Int
     public var assetsVersion: Int
     public var features: FeaturesDTO
+
+    public init(
+        serverBusinessDate: BusinessDate,
+        family: FamilyDTO,
+        child: ChildDTO,
+        dadAvatar: DadAvatarDTO?,
+        dadPhotos: [DadPhotoDTO],
+        encouragementClipsByScene: [String: [String]],
+        activityTypesVersion: Int,
+        assetsVersion: Int,
+        features: FeaturesDTO
+    ) {
+        self.serverBusinessDate = serverBusinessDate
+        self.family = family
+        self.child = child
+        self.dadAvatar = dadAvatar
+        self.dadPhotos = dadPhotos
+        self.encouragementClipsByScene = encouragementClipsByScene
+        self.activityTypesVersion = activityTypesVersion
+        self.assetsVersion = assetsVersion
+        self.features = features
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        serverBusinessDate = try container.decode(BusinessDate.self, forKey: .serverBusinessDate)
+        family = try container.decode(FamilyDTO.self, forKey: .family)
+        child = try container.decode(ChildDTO.self, forKey: .child)
+        dadAvatar = try container.decodeIfPresent(DadAvatarDTO.self, forKey: .dadAvatar)
+        dadPhotos = try container.decodeIfPresent([DadPhotoDTO].self, forKey: .dadPhotos) ?? []
+        encouragementClipsByScene = try container.decodeIfPresent([String: [String]].self, forKey: .encouragementClipsByScene) ?? [:]
+        activityTypesVersion = try container.decode(Int.self, forKey: .activityTypesVersion)
+        assetsVersion = try container.decode(Int.self, forKey: .assetsVersion)
+        features = try container.decode(FeaturesDTO.self, forKey: .features)
+    }
 }
 
 public struct ParentVerificationRequest: Codable, Sendable {
