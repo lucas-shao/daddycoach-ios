@@ -225,11 +225,11 @@ public enum ResponseDecoder {
             throw APIError.decoding("success envelope missing data")
         }
 
-        let envelope = try? decoder.decode(Envelope<APIErrorPayload>.self, from: response.body)
-        let code = envelope?.code ?? "UNKNOWN"
-        let message = envelope?.message ?? "请求失败"
-        let payload = envelope?.data
-        let requestId = envelope?.requestId
+        let decoded = decodeErrorFields(from: response.body)
+        let code = decoded.code
+        let message = decoded.message
+        let payload = decoded.payload
+        let requestId = decoded.requestId
 
         if response.statusCode == 409, code == "STATE_CONFLICT", payload?.requiresConfirm == true {
             throw APIError.mathSwitchRequiresConfirm(message: message, requestId: requestId)
@@ -255,6 +255,53 @@ public enum ResponseDecoder {
             requestId: requestId
         )
     }
+
+    /// 宽松提取错误信封的 `code` / `message` / `data` / `requestId`。
+    /// `data` 形态不匹配或缺少 `requestId` 时，仍保留后端业务码与文案，避免配对等流程把 4xx/5xx 误判成网络失败。
+    static func decodeErrorFields(from body: Data) -> (code: String, message: String, payload: APIErrorPayload?, requestId: String?) {
+        let decoder = JSONDecoder()
+        if let envelope = try? decoder.decode(Envelope<APIErrorPayload>.self, from: body) {
+            return (
+                envelope.code,
+                envelope.message.isEmpty ? "请求失败" : envelope.message,
+                envelope.data,
+                envelope.requestId
+            )
+        }
+        if let loose = try? decoder.decode(LooseAPIErrorEnvelope.self, from: body) {
+            let code = loose.code?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = loose.message?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (
+                (code?.isEmpty == false ? code! : "UNKNOWN"),
+                (message?.isEmpty == false ? message! : "请求失败"),
+                loose.data,
+                loose.requestId
+            )
+        }
+        if let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+            let code = (object["code"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = (object["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            var payload: APIErrorPayload?
+            if let data = object["data"], JSONSerialization.isValidJSONObject(data),
+               let dataJSON = try? JSONSerialization.data(withJSONObject: data) {
+                payload = try? decoder.decode(APIErrorPayload.self, from: dataJSON)
+            }
+            return (
+                (code?.isEmpty == false ? code! : "UNKNOWN"),
+                (message?.isEmpty == false ? message! : "请求失败"),
+                payload,
+                object["requestId"] as? String
+            )
+        }
+        return ("UNKNOWN", "请求失败", nil, nil)
+    }
+}
+
+private struct LooseAPIErrorEnvelope: Decodable {
+    var code: String?
+    var message: String?
+    var data: APIErrorPayload?
+    var requestId: String?
 }
 
 public protocol APIClient: Sendable {

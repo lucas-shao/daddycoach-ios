@@ -222,10 +222,8 @@ public final class AppSession {
             rebuildClients()
             await refreshBootstrap()
             await refreshHome()
-        } catch APIError.unauthenticated {
-            pairingError = "配对码无效或已过期，请向爸爸要一个新的"
         } catch {
-            pairingError = "现在连不上，配对码还留着，请检查网络后再试"
+            pairingError = PairingErrorPolicy.userMessage(for: error)
         }
     }
 
