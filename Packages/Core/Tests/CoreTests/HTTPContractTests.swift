@@ -65,6 +65,8 @@ final class HTTPContractTests: XCTestCase {
         let delivery = try ResponseDecoder.decode(HomeDTO.self, response: HTTPResponse(statusCode: 200, body: json))
         guard case .finished(let home) = delivery else { return XCTFail("expected finished") }
         XCTAssertEqual(home.plan.mandatory.first?.name, "钢琴")
+        XCTAssertEqual(home.plan.resolvedItems.map(\.name), ["钢琴"])
+        XCTAssertTrue(home.plan.isLegacyPayload)
         XCTAssertEqual(home.dadNote?.showsTranscript, false)
     }
 

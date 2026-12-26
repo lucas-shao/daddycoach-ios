@@ -75,7 +75,7 @@ public struct EnglishEntryView: View {
                     .frame(maxWidth: .infinity)
                     Divider()
                     HStack {
-                        Text("今日必打卡 · 英文").foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                        Text("今日计划 · 英文").foregroundStyle(DesignTokens.ColorToken.mustBlue)
                         Spacer()
                         Text(englishDone ? "已完成" : "还没完成")
                             .foregroundStyle(DesignTokens.ColorToken.secondary)
@@ -94,7 +94,7 @@ public struct EnglishEntryView: View {
     }
 
     private var englishDone: Bool {
-        session.home?.plan.mandatory.contains(where: { $0.code == "english" && $0.status == "completed" }) == true
+        session.home?.plan.resolvedItems.contains(where: { $0.code == "english" && $0.status == "completed" }) == true
     }
 }
 

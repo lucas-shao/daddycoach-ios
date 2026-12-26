@@ -6,11 +6,27 @@ public struct WeeklyPlanDraftItem: Equatable, Sendable, Hashable {
     public var activityTypeId: String
     public var name: String
     public var requirementType: String
+    public var locked: Bool
+    public var status: String
 
-    public init(activityTypeId: String, name: String, requirementType: String) {
+    public init(
+        activityTypeId: String,
+        name: String,
+        requirementType: String = RequirementType.mandatory.rawValue,
+        locked: Bool = false,
+        status: String = PlanItemStatus.pending.rawValue
+    ) {
         self.activityTypeId = activityTypeId
         self.name = name
         self.requirementType = requirementType
+        self.locked = locked
+        self.status = status
+    }
+
+    public var id: String { activityTypeId }
+
+    public var isProtected: Bool {
+        locked || status == PlanItemStatus.completed.rawValue
     }
 }
 
@@ -73,5 +89,78 @@ public enum WeeklyPlanDraftPolicy {
             inserted = true
         }
         return (next, inserted)
+    }
+
+    public static func draftItems(from day: WeeklyPlanDayDTO) -> [WeeklyPlanDraftItem] {
+        ActivityVisibilityPolicy.visibleWeeklyItems(day.items).map {
+            WeeklyPlanDraftItem(
+                activityTypeId: $0.activityTypeId,
+                name: $0.name,
+                requirementType: RequirementType.mandatory.rawValue,
+                locked: $0.locked,
+                status: PlanItemListPolicy.normalizedStatus($0.status)
+            )
+        }
+    }
+
+    public static func canRemove(_ item: WeeklyPlanDraftItem, dayEditable: Bool) -> Bool {
+        dayEditable && !item.isProtected
+    }
+
+    /// 复制按预览顺序填可编辑日，保留目标锁项、去重，跳过失效项。
+    public static func applyingCopyPreview(
+        preview: CopyPreviewDTO,
+        days: [WeeklyPlanDayDTO],
+        currentDraft: [BusinessDate: [WeeklyPlanDraftItem]],
+        catalog: [ActivityTypeDTO]
+    ) -> (draft: [BusinessDate: [WeeklyPlanDraftItem]], skippedInactive: Bool) {
+        var next = currentDraft
+        var skipped = preview.skippedInactiveCount > 0
+        let daysByDate = Dictionary(uniqueKeysWithValues: days.map { ($0.businessDate, $0) })
+        for previewDay in preview.days {
+            let day = daysByDate[previewDay.businessDate]
+            if day?.editable == false {
+                continue
+            }
+            var copied: [WeeklyPlanDraftItem] = []
+            var seen = Set<String>()
+            let locked = (currentDraft[previewDay.businessDate] ?? []).filter(\.isProtected)
+            for item in locked where seen.insert(item.activityTypeId).inserted {
+                copied.append(item)
+            }
+            for item in previewDay.items {
+                guard let type = catalog.first(where: { $0.id == item.activityTypeId && $0.isActive }) else {
+                    skipped = true
+                    continue
+                }
+                guard seen.insert(type.id).inserted else { continue }
+                copied.append(
+                    WeeklyPlanDraftItem(
+                        activityTypeId: type.id,
+                        name: type.name,
+                        requirementType: RequirementType.mandatory.rawValue
+                    )
+                )
+            }
+            next[previewDay.businessDate] = copied
+        }
+        return (next, skipped)
+    }
+
+    public static func saveDays(
+        dates: [BusinessDate],
+        draft: [BusinessDate: [WeeklyPlanDraftItem]]
+    ) -> [PutWeeklyPlanDay] {
+        dates.map { day in
+            PutWeeklyPlanDay(
+                businessDate: day,
+                items: (draft[day] ?? []).map {
+                    PutWeeklyPlanItem(
+                        activityTypeId: $0.activityTypeId,
+                        requirementType: RequirementType.mandatory.rawValue
+                    )
+                }
+            )
+        }
     }
 }

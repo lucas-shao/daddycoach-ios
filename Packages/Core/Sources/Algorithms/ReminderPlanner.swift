@@ -31,23 +31,20 @@ public struct DayPlanSnapshot: Sendable, Hashable {
     public var hasFormalPlan: Bool
     public var isRestDay: Bool
     public var unfinishedUnexplainedCount: Int
-    public var mandatoryCount: Int
-    public var expectedDrawCount: Int
+    public var visiblePlanItemCount: Int
 
     public init(
         date: BusinessDate,
         hasFormalPlan: Bool,
         isRestDay: Bool,
         unfinishedUnexplainedCount: Int,
-        mandatoryCount: Int,
-        expectedDrawCount: Int
+        visiblePlanItemCount: Int
     ) {
         self.date = date
         self.hasFormalPlan = hasFormalPlan
         self.isRestDay = isRestDay
         self.unfinishedUnexplainedCount = unfinishedUnexplainedCount
-        self.mandatoryCount = mandatoryCount
-        self.expectedDrawCount = expectedDrawCount
+        self.visiblePlanItemCount = visiblePlanItemCount
     }
 }
 
@@ -90,7 +87,7 @@ public enum ReminderPlanner {
             if date == today {
                 pending = snapshot.unfinishedUnexplainedCount
             } else {
-                pending = snapshot.mandatoryCount + snapshot.expectedDrawCount
+                pending = snapshot.visiblePlanItemCount
             }
             if pending <= 0 { continue }
 

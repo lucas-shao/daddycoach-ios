@@ -235,10 +235,16 @@ public struct GrowthCalendarView: View {
                     Text(GrowthCalendarPolicy.selectedDaySummaryTitle(date: selectedDate, today: today))
                         .font(DesignTokens.FontToken.cardTitle)
                     Spacer()
-                    if let planned = selectedDetail?.checkIn.plannedCount, planned > 0 {
-                        Text("进行中 \(selectedDetail?.checkIn.completedCount ?? 0)/\(planned)")
+                    if let detail = selectedDetail {
+                        let items = visibleItems(detail.resolvedItems)
+                        if !items.isEmpty {
+                            Text(PlanItemListPolicy.progressCaption(
+                                completed: items.filter { $0.status == "completed" }.count,
+                                planned: items.count
+                            ))
                             .font(DesignTokens.FontToken.caption)
                             .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                        }
                     }
                 }
                 DCBadge(
@@ -253,9 +259,8 @@ public struct GrowthCalendarView: View {
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                 } else if let detail = selectedDetail {
-                    summaryItems(title: "必打卡", items: visibleItems(detail.mandatory), tone: .must)
-                    summaryItems(title: "今日选择", items: visibleItems(detail.optional), tone: .choice)
-                    if visibleItems(detail.mandatory).isEmpty && visibleItems(detail.optional).isEmpty {
+                    summaryItems(items: visibleItems(detail.resolvedItems))
+                    if visibleItems(detail.resolvedItems).isEmpty {
                         let empty = GrowthDailyDetailPolicy.emptyDayMessage(status: detail.checkIn.status)
                         Text(empty.title)
                             .font(DesignTokens.FontToken.body)
@@ -297,7 +302,7 @@ public struct GrowthCalendarView: View {
                         )
                     },
                     catalog: session.shareCatalog,
-                    planItems: (detail.mandatory + detail.optional).map {
+                    planItems: visibleItems(detail.resolvedItems).map {
                         ShareCardPlanItemSnapshot(code: "", name: $0.name, status: $0.status, source: .mandatory)
                     }
                    ) {
@@ -325,10 +330,12 @@ public struct GrowthCalendarView: View {
         )
     }
 
-    private func summaryItems(title: String, items: [CheckInDetailItemDTO], tone: DCBadge.Tone) -> some View {
+    private func summaryItems(items: [CheckInDetailItemDTO]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if !items.isEmpty {
-                DCBadge(title, tone: tone)
+                Text("今日计划")
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.secondary)
                 ForEach(items, id: \.planItemId) { item in
                     HStack {
                         Image(systemName: item.status == "completed" ? "checkmark.circle.fill" : "circle")

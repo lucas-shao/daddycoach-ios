@@ -89,16 +89,16 @@ extension AppSession {
         guard case .finished(let detail) = delivery else {
             throw APIError.decoding("check-in detail missing")
         }
-        if detail.dadNote == nil {
+        var sanitized = sanitizedCheckInDetail(detail)
+        if sanitized.dadNote == nil {
             if let noteDelivery = try? await authorizedClient().send(Endpoints.dadNote(date: date), idempotencyKey: nil),
                case .finished(let envelope) = noteDelivery,
                let note = envelope.note {
-                var merged = detail
-                merged.dadNote = note
-                return merged
+                sanitized.dadNote = note
+                return sanitized
             }
         }
-        return detail
+        return sanitized
     }
 
     public func loadActivityHistory(activityTypeId: String?) async throws -> [ActivityRecordDTO] {
