@@ -2,38 +2,6 @@ import Domain
 import SwiftUI
 import Wire
 
-struct GrowthSidebar: View {
-    @Bindable var session: AppSession
-    var selected: AppRoute
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            nav("打卡日历", "calendar", .growthCalendar)
-            nav("兴趣运动", "clock", .activityHistory)
-            nav("个人最佳", "trophy", .personalBest)
-            if FeatureFlags.learningEnabled {
-                nav("学习记录", "book", .wrongBook)
-            }
-        }
-        .frame(width: 200)
-    }
-
-    private func nav(_ title: String, _ icon: String, _ route: AppRoute) -> some View {
-        Button {
-            if session.path.last != route {
-                session.navigate(route)
-            }
-        } label: {
-            Label(title, systemImage: icon)
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .padding(.horizontal, 12)
-                .background(selected == route ? DesignTokens.ColorToken.surface : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 enum ActivityIcon {
     static func systemName(code: String, iconKey: String) -> String {
         switch iconKey {

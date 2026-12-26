@@ -75,7 +75,7 @@ public struct CelebrationView: View {
                     Button("再听一次") { Task { await session.playCelebrationVoice() } }
                     Button("查看我的记录") {
                         session.overlay = nil
-                        session.navigate(.personalBest)
+                        session.openGrowthPersonalBest()
                     }
                     Spacer()
                     Button(ShareCardPolicy.generateSingleCard) {

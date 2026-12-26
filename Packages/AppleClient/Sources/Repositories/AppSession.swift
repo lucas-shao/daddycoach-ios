@@ -25,6 +25,8 @@ public final class AppSession {
     public var isLoading = false
     public var banner: String?
     public var path: [AppRoute] = []
+    public var growthFocusDateISO: String?
+    public var growthPreferredSegment: String = "calendar"
     public var navigationInstanceId = UUID().uuidString
     public var pendingRecordOrigin: RecordNavigationPolicy.Origin?
     public var overlay: OverlayRoute?
@@ -687,7 +689,7 @@ public final class AppSession {
     }
 
     public func submitIncompleteReason(tag: ReasonTag?, scope: IncompleteScope) async {
-        let today = BusinessCalendar.businessDate(from: Date())
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         let date = home?.businessDate ?? today
         guard IncompleteReasonPolicy.canMutateToday(reasonDate: date, today: today) else {
             banner = HomeV6Policy.dateRolledCopy
@@ -818,7 +820,7 @@ public final class AppSession {
 
     public func withdrawIncompleteReason() async {
         restoreIncompleteReasonVersion()
-        let today = BusinessCalendar.businessDate(from: Date())
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         let date = home?.businessDate ?? today
         guard IncompleteReasonPolicy.canMutateToday(reasonDate: date, today: today) else {
             banner = HomeV6Policy.dateRolledCopy
@@ -849,7 +851,7 @@ public final class AppSession {
     }
 
     public var canEditIncompleteReason: Bool {
-        let today = BusinessCalendar.businessDate(from: Date())
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         let date = home?.businessDate ?? today
         return !explainedReasonContentDeleted
             && IncompleteReasonPolicy.canMutateToday(reasonDate: date, today: today)
@@ -913,6 +915,22 @@ public final class AppSession {
             return
         }
         path.append(resolved)
+    }
+
+    public func openGrowthCalendar(date: BusinessDate? = nil) {
+        growthFocusDateISO = date?.iso
+        growthPreferredSegment = "calendar"
+        if let date {
+            navigate(.growthCalendarDate(date: date.iso))
+        } else {
+            navigate(.growthCalendar)
+        }
+    }
+
+    public func openGrowthPersonalBest() {
+        growthFocusDateISO = nil
+        growthPreferredSegment = "personalBest"
+        navigate(.personalBest)
     }
 
     public func sanitizeNavigationForFeatureFlags() {

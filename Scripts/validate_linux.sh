@@ -100,6 +100,7 @@ required_files=(
   Packages/Core/Sources/Algorithms/PersonalBestPolicy.swift
   Packages/Core/Sources/Algorithms/GrowthDailyDetailPolicy.swift
   Packages/Core/Sources/Algorithms/GrowthCalendarPolicy.swift
+  Packages/Core/Sources/Algorithms/DadNoteTextPolicy.swift
   Packages/Core/Sources/Algorithms/FamilyAssetPolicy.swift
   Packages/Core/Sources/Algorithms/PlaybackFormatPolicy.swift
   Packages/Core/Sources/Algorithms/AutoPlayPolicy.swift

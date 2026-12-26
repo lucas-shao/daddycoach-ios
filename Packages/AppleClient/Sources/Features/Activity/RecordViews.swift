@@ -14,11 +14,7 @@ public struct RecordPickerView: View {
                 Text("记一下 · 兴趣与运动")
                     .font(DesignTokens.FontToken.planTitle)
                 Spacer()
-                Button(RecordPresentationPolicy.historyEntryTitle) {
-                    session.navigate(.activityHistory)
-                }
-                .dcMinTouch()
-                .accessibilityIdentifier("record.history.entry")
+                EmptyView()
             }
             Text("想记哪一项？计划外多练的也可以记，不会影响今天的进度")
                 .font(DesignTokens.FontToken.caption)
@@ -88,7 +84,7 @@ public struct RecordPickerView: View {
                             )
                         )
                         if record.id == latestId {
-                            Button("改一下") { session.navigate(.activityHistory) }
+                            Button("改一下") { session.openHomeRecordEdit(record: record) }
                                 .font(DesignTokens.FontToken.caption)
                                 .dcMinTouch()
                             if let snapshot = snapshots.first(where: { $0.id == record.id }),

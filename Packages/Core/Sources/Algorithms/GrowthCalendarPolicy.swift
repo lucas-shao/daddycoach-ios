@@ -126,24 +126,21 @@ public enum GrowthCalendarPolicy {
         return (1...count).map { BusinessDate(year: month.year, month: month.month, day: $0) }
     }
 
-    /// 切月后的选中日：仍在该月则保留；当月含今天则选今天；否则夹到该月合法日。
+    /// 切月后：新月份包含今天则选今天，否则选该月 1 日。
     public static func selectedDate(
         afterShowing month: YearMonth,
         today: BusinessDate,
-        previous: BusinessDate?
+        previous: BusinessDate? = nil
     ) -> BusinessDate {
-        if let previous, previous.year == month.year, previous.month == month.month,
-           (1...daysInMonth(month)).contains(previous.day) {
-            return previous
-        }
+        _ = previous
         if today.year == month.year, today.month == month.month {
             return today
         }
-        if let previous {
-            let day = min(max(previous.day, 1), daysInMonth(month))
-            return BusinessDate(year: month.year, month: month.month, day: day)
-        }
         return firstDate(of: month)
+    }
+
+    public static func month(containing date: BusinessDate) -> YearMonth {
+        YearMonth(year: date.year, month: date.month)
     }
 
     public static func mappedStatus(_ raw: String?) -> String {
@@ -154,7 +151,14 @@ public enum GrowthCalendarPolicy {
     }
 
     public static func statusLabel(_ status: String) -> String {
-        GrowthDailyDetailPolicy.checkInStatusLabel(mappedStatus(status))
+        switch mappedStatus(status) {
+        case CheckInStatus.completed.rawValue: return "已打卡"
+        case CheckInStatus.partial.rawValue: return "部分完成"
+        case CheckInStatus.pending.rawValue, CheckInStatus.explained.rawValue: return "未完成"
+        case CheckInStatus.rest.rawValue: return "休息日"
+        case CheckInStatus.unplanned.rawValue: return "未排期"
+        default: return GrowthDailyDetailPolicy.checkInStatusLabel(mappedStatus(status))
+        }
     }
 
     public static func cells(
