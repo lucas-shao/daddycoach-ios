@@ -30,23 +30,7 @@ struct ShareCardCanvasView: View {
     }
 
     private var background: some View {
-        Group {
-            if model.kind == .singlePB {
-                RadialGradient(
-                    colors: [DesignTokens.ColorToken.amberFill, DesignTokens.ColorToken.noteFill, DesignTokens.ColorToken.paper],
-                    center: UnitPoint(x: 0.5, y: 0.36),
-                    startRadius: 10,
-                    endRadius: 420
-                )
-            } else {
-                RadialGradient(
-                    colors: [DesignTokens.ColorToken.cream, DesignTokens.ColorToken.paper.opacity(0.72), DesignTokens.ColorToken.paper],
-                    center: UnitPoint(x: 0.5, y: 0.33),
-                    startRadius: 8,
-                    endRadius: 380
-                )
-            }
-        }
+        Color.clear
     }
 
     private var frameBorder: some View {
@@ -99,10 +83,11 @@ struct ShareCardCanvasView: View {
     }
 
     private var singleBody: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: model.kind == .singlePB ? 4 : 8) {
             ShareHeroArt(illustration: model.heroIllustration ?? .star)
                 .frame(width: model.kind == .singlePB ? 197 : 240, height: model.kind == .singlePB ? 82 : 100)
-                .padding(.top, 4)
+                .clipped()
+                .padding(.top, model.kind == .singlePB ? 0 : 4)
             HStack(spacing: 8) {
                 Text(model.primaryName ?? "")
                     .font(ShareCardFonts.bold(nameSize))
@@ -146,7 +131,7 @@ struct ShareCardCanvasView: View {
                     .font(ShareCardFonts.bold(28))
                     .foregroundStyle(DesignTokens.ColorToken.ink)
             }
-            .frame(height: model.kind == .singlePB ? 92 : 110)
+            .frame(height: model.kind == .singlePB ? 84 : 110)
         }
     }
 
@@ -184,6 +169,7 @@ struct ShareCardCanvasView: View {
             }
         }
         .frame(height: 36)
+        .clipped()
     }
 
     private var summaryBody: some View {

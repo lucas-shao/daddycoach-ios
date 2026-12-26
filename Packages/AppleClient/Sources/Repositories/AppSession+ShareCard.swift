@@ -29,20 +29,27 @@ extension AppSession {
         confirmation: ShareCardConfirmation = .confirmed,
         detail: CheckInDetailDTO? = nil
     ) {
-        let snapshot = ShareCardPolicy.recordSnapshot(from: record, confirmation: confirmation)
-        presentShareCard(
-            intent: .single(recordId: record.id, businessDate: record.businessDate),
-            extraRecords: [snapshot],
-            detail: detail
-        )
+        Task { @MainActor in
+            await refreshBreakthroughCacheIfNeeded(records: [record])
+            let snapshot = ShareCardPolicy.recordSnapshot(from: record, confirmation: confirmation)
+            presentShareCard(
+                intent: .single(recordId: record.id, businessDate: record.businessDate),
+                extraRecords: [snapshot],
+                detail: detail
+            )
+        }
     }
 
     public func presentDailyShareCard(date: BusinessDate, detail: CheckInDetailDTO? = nil, records: [ActivityRecordDTO] = []) {
-        presentShareCard(
-            intent: .daily(businessDate: date),
-            extraRecords: records.map { ShareCardPolicy.recordSnapshot(from: $0) },
-            detail: detail
-        )
+        Task { @MainActor in
+            let source = records.isEmpty ? mergedRecords(for: date) : records
+            await refreshBreakthroughCacheIfNeeded(records: source)
+            presentShareCard(
+                intent: .daily(businessDate: date),
+                extraRecords: source.map { ShareCardPolicy.recordSnapshot(from: $0, confirmation: confirmation(for: $0)) },
+                detail: detail
+            )
+        }
     }
 
     public func presentShareCard(
@@ -85,6 +92,12 @@ extension AppSession {
         planCompletePromptVisible = false
     }
 
+    public func acknowledgePlanCompletePromptIfNeeded() {
+        guard planCompletePromptVisible else { return }
+        let date = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        markPlanCompletePromptSeen(for: date)
+    }
+
     public func refreshPlanCompletePrompt() {
         guard let home else {
             planCompletePromptVisible = false
@@ -95,26 +108,16 @@ extension AppSession {
         let confirmed = lastActivityHint != ProductCopy.offlinePB
         let key = ShareCardPolicy.promptStorageKey(businessDate: home.businessDate)
         let already = UserDefaults.standard.bool(forKey: key)
-        planCompleteBackfillVisible = ShareCardPolicy.shouldKeepPlanCompleteBackfill(
-            plannedCount: planned,
-            status: home.checkIn.status,
-            serverConfirmed: confirmed
-        )
-        let shouldPrompt = ShareCardPolicy.shouldShowPlanCompletePrompt(
+        let visibility = ShareCardPolicy.planCompletePromptVisibility(
             plannedCount: planned,
             status: home.checkIn.status,
             serverConfirmed: confirmed,
             alreadyPrompted: already,
+            currentlyVisible: planCompletePromptVisible,
             planState: home.plan.state
         )
-        if shouldPrompt {
-            planCompletePromptVisible = true
-            UserDefaults.standard.set(true, forKey: key)
-        } else if planCompleteBackfillVisible {
-            planCompletePromptVisible = already ? false : planCompletePromptVisible
-        } else {
-            planCompletePromptVisible = false
-        }
+        planCompletePromptVisible = visibility.showPrompt
+        planCompleteBackfillVisible = visibility.showBackfill
     }
 
     public func rememberOfflineShareRecord(_ request: CreateActivityRecordRequest, key: String) {
@@ -139,7 +142,20 @@ extension AppSession {
     }
 
     public func mergedTodayRecords() -> [ActivityRecordDTO] {
-        RecordPresentationPolicy.deduplicated(todayActivityRecords + localPendingActivityRecords)
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        return mergedRecords(for: today)
+    }
+
+    public func mergedRecords(for date: BusinessDate) -> [ActivityRecordDTO] {
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        let cached = cachedActivityRecordsByDate[date.iso] ?? []
+        let live = date == today ? todayActivityRecords : cached
+        return ActivityRecordCachePolicy.mergedDailyRecords(
+            cached: cached.isEmpty ? live : cached,
+            fetched: live.isEmpty ? nil : live,
+            pending: date == today ? pendingShareRecords(for: date) : [],
+            businessDate: date
+        )
     }
 
     public func confirmation(for record: ActivityRecordDTO) -> ShareCardConfirmation {
@@ -148,10 +164,39 @@ extension AppSession {
             : .confirmed
     }
 
+    func refreshBreakthroughCacheIfNeeded(records: [ActivityRecordDTO]) async {
+        let confirmed = records.filter { $0.isBreakthrough && !$0.id.hasPrefix("local-") }
+        guard !confirmed.isEmpty else { return }
+        let missing = confirmed.contains { record in
+            !cachedBreakthroughEvents.contains { event in
+                event.recordId == record.id || (event.activityTypeId == record.activityTypeId && event.newValue == record.value)
+            }
+        }
+        guard missing else { return }
+        do {
+            let bests = try await loadPersonalBests()
+            for item in bests {
+                let events = (try? await loadPersonalBestEvents(activityTypeId: item.activityTypeId)) ?? item.recentEvents ?? []
+                for event in events {
+                    if let snapshot = ShareCardPolicy.breakthroughSnapshot(
+                        from: event,
+                        recordId: event.recordId,
+                        activityTypeId: event.activityTypeId ?? item.activityTypeId,
+                        unit: event.unit ?? item.unit
+                    ) {
+                        rememberBreakthrough(snapshot)
+                    }
+                }
+            }
+        } catch {
+            // 离线沿用已缓存的突破事件，不反推当前最佳成绩。
+        }
+    }
+
     private func makeShareCardContext(
         intent: ShareCardIntent,
         extraRecords: [ShareCardRecordSnapshot],
-        detail: CheckInDetailDTO?
+        detail: CheckInDetailDTO? = nil
     ) -> ShareCardBuildContext {
         let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         let date: BusinessDate
@@ -160,7 +205,7 @@ extension AppSession {
             date = businessDate
         }
         var records = extraRecords
-        records.append(contentsOf: mergedTodayRecords().filter { $0.businessDate == date }.map {
+        records.append(contentsOf: mergedRecords(for: date).map {
             ShareCardPolicy.recordSnapshot(from: $0, confirmation: confirmation(for: $0))
         })
         if let detail {
@@ -182,7 +227,7 @@ extension AppSession {
         }
 
         let checkInSource = detail?.checkIn ?? (date == today ? home?.checkIn : nil)
-        let pendingToday = date == today && (!localPendingActivityRecords.isEmpty || lastActivityHint == ProductCopy.offlinePB)
+        let pendingToday = date == today && (!pendingShareRecords(for: today).isEmpty || lastActivityHint == ProductCopy.offlinePB)
         let checkIn = checkInSource.map {
             ShareCardCheckInSnapshot(
                 status: $0.status,
@@ -210,19 +255,24 @@ extension AppSession {
             }
         }
 
-        var breakthroughs: [ShareCardBreakthroughSnapshot] = []
-        if let event = celebration?.breakthroughEvent, let record = celebration?.record, record.businessDate == date {
-            breakthroughs.append(
-                ShareCardBreakthroughSnapshot(
-                    recordId: record.id,
-                    activityTypeId: record.activityTypeId,
-                    unit: record.unit ?? event.unit,
-                    previousValue: event.previousValue,
-                    newValue: event.newValue,
-                    delta: event.delta
-                )
-            )
+        let snapshots = ShareCardPolicy.deduplicated(records)
+        var cached = cachedBreakthroughEvents
+        if let event = celebration?.breakthroughEvent, let record = celebration?.record, record.businessDate == date,
+           let snapshot = ShareCardPolicy.breakthroughSnapshot(
+            from: event,
+            recordId: record.id,
+            activityTypeId: record.activityTypeId,
+            unit: record.unit ?? event.unit
+           ) {
+            cached.append(snapshot)
         }
+        let breakthroughs = ShareCardPolicy.resolvedBreakthroughs(
+            records: snapshots,
+            catalog: shareCatalog,
+            celebrationRecordId: celebration?.record.id,
+            celebrationEvent: celebration?.record.businessDate == date ? celebration?.breakthroughEvent : nil,
+            cachedEvents: cached
+        )
 
         let summaryComplete: Bool
         if case .daily = intent {
@@ -235,6 +285,17 @@ extension AppSession {
             summaryComplete = true
         }
 
+        let selectedId: String? = {
+            if case .single(let recordId, _) = intent { return recordId }
+            return nil
+        }()
+        let selected = snapshots.first(where: { $0.id == selectedId })
+        let pbOutcome: String? = {
+            guard let selected else { return nil }
+            if celebration?.record.id == selected.id { return celebration?.pbOutcome }
+            return selected.isBreakthrough ? PBOutcome.breakthrough.rawValue : nil
+        }()
+
         return ShareCardBuildContext(
             today: today,
             catalog: shareCatalog,
@@ -243,10 +304,7 @@ extension AppSession {
             planItems: planItems,
             breakthroughs: breakthroughs,
             summaryDataComplete: summaryComplete,
-            pbOutcome: celebration?.record.id == records.first(where: {
-                if case .single(let recordId, _) = intent { return $0.id == recordId }
-                return false
-            })?.id ? celebration?.pbOutcome : nil
+            pbOutcome: pbOutcome
         )
     }
 

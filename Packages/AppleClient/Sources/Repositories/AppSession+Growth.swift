@@ -123,9 +123,13 @@ extension AppSession {
             cursor = page.nextCursor
             pages += 1
         } while cursor != nil && pages < ActivityHistoryPolicy.maxPages
-        return ActivityHistoryPolicy.sorted(
+        let visible = ActivityHistoryPolicy.sorted(
             ActivityVisibilityPolicy.visibleRecords(items, catalog: activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog)
         )
+        if activityTypeId == nil {
+            persistFetchedActivityRecordsByDay(visible, from: window.from.iso, to: window.to.iso)
+        }
+        return visible
     }
 
     public func correctActivityRecord(id: String, version: Int, value: Int?, outlierConfirmToken: String? = nil) async -> (String?, String?) {
@@ -135,7 +139,17 @@ extension AppSession {
                 try Endpoints.patchActivityRecord(id: id, body: body),
                 idempotencyKey: UUID().uuidString
             )
-            if case .finished = delivery {
+            if case .finished(let response) = delivery {
+                persistActivityRecordMutation(response.record)
+                if let event = response.breakthroughEvent,
+                   let snapshot = ShareCardPolicy.breakthroughSnapshot(
+                    from: event,
+                    recordId: response.record.id,
+                    activityTypeId: response.record.activityTypeId,
+                    unit: response.record.unit ?? event.unit
+                   ) {
+                    rememberBreakthrough(snapshot)
+                }
                 await refreshHome()
                 return (nil, nil)
             }
@@ -155,6 +169,7 @@ extension AppSession {
                 idempotencyKey: UUID().uuidString
             )
             if case .finished = delivery {
+                persistActivityRecordDeletion(id: id, businessDate: todayActivityRecords.first(where: { $0.id == id })?.businessDate)
                 await refreshHome()
                 return nil
             }

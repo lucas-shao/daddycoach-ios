@@ -34,6 +34,7 @@ struct EnglishDailyPresetIcon: View {
                 style: StrokeStyle(lineWidth: 6.5, lineCap: .round, lineJoin: .round)
             )
         }
+        .clipped()
         .accessibilityHidden(true)
     }
 }
@@ -68,6 +69,7 @@ struct ReadingPresetIcon: View {
                 with: .color(Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255))
             )
         }
+        .clipped()
         .accessibilityHidden(true)
     }
 }

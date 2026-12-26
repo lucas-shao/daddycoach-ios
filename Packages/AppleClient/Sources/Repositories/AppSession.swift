@@ -70,6 +70,8 @@ public final class AppSession {
     public var isRecordingReason = false
     public var lastActivityHint: String?
     public var todayActivityRecords: [ActivityRecordDTO] = []
+    var cachedActivityRecordsByDate: [String: [ActivityRecordDTO]] = [:]
+    var cachedBreakthroughEvents: [ShareCardBreakthroughSnapshot] = []
     public var isSavingActivity = false
     public var recordToast: String?
     public var variantQuestion: MathVariantDTO?
@@ -158,6 +160,8 @@ public final class AppSession {
         self.isMuted = autoPlayStore.loadMuted()
         self.playbackClient = MediaPlaybackService(client: DefaultAPIClient(transport: transport, tokenProvider: { nil }))
         restoreCachedActivityTypes()
+        restoreCachedActivityRecords()
+        restoreCachedBreakthroughEvents()
         restoreBinding()
         rebuildClients()
         notifications.onDeepLink = { [weak self] intent in
@@ -204,6 +208,10 @@ public final class AppSession {
         loadCachedHome()
         restoreIncompleteReasonVersion()
         restoreCachedActivityTypes()
+        restoreCachedActivityRecords()
+        restoreCachedBreakthroughEvents()
+        restoreTodayRecordsFromCache()
+        hydratePendingRecordsFromOutbox()
         refreshPendingOutbox()
     }
 
@@ -295,6 +303,8 @@ public final class AppSession {
         } catch APIError.deviceRevoked {
             await revokeLocal()
         } catch {
+            restoreTodayRecordsFromCache()
+            hydratePendingRecordsFromOutbox()
             if home == nil {
                 banner = ProductCopy.waitingSync
             } else {
@@ -1181,20 +1191,123 @@ public final class AppSession {
 
     public func refreshTodayActivityRecords() async {
         let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        restoreTodayRecordsFromCache()
+        hydratePendingRecordsFromOutbox()
         do {
             let records = try await loadActivityRecords(activityTypeId: nil, from: today.iso, to: today.iso)
-            todayActivityRecords = RecordPresentationPolicy.deduplicated(
-                ActivityVisibilityPolicy.visibleRecords(records, catalog: activityTypeCatalog)
-                    + localPendingActivityRecords.filter { pending in
-                        !records.contains(where: { $0.activityTypeId == pending.activityTypeId && $0.value == pending.value && $0.completedAt == pending.completedAt })
-                    }
-            )
+            persistFetchedActivityRecords(records, replacing: today)
+            let visible = ActivityVisibilityPolicy.visibleRecords(records, catalog: activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog)
             localPendingActivityRecords.removeAll { pending in
-                records.contains(where: { $0.activityTypeId == pending.activityTypeId && $0.value == pending.value && $0.completedAt == pending.completedAt })
+                visible.contains(where: { ActivityRecordCachePolicy.covers($0, pending: pending) })
             }
+            todayActivityRecords = ActivityRecordCachePolicy.mergedDailyRecords(
+                cached: visible,
+                fetched: visible,
+                pending: pendingShareRecords(for: today),
+                businessDate: today
+            )
         } catch {
-            // 首页与选择页保留上次成功列表
+            restoreTodayRecordsFromCache()
+            hydratePendingRecordsFromOutbox()
         }
+    }
+
+    func persistFetchedActivityRecords(_ records: [ActivityRecordDTO], replacing date: BusinessDate) {
+        cachedActivityRecordsByDate = ActivityRecordCachePolicy.replacingDay(
+            cache: cachedActivityRecordsByDate,
+            businessDate: date,
+            records: records
+        )
+        persistCachedActivityRecords()
+    }
+
+    func persistActivityRecordMutation(_ record: ActivityRecordDTO) {
+        cachedActivityRecordsByDate = ActivityRecordCachePolicy.upserting(cache: cachedActivityRecordsByDate, record: record)
+        persistCachedActivityRecords()
+        if record.businessDate == (home?.businessDate ?? record.businessDate) {
+            todayActivityRecords = RecordPresentationPolicy.upserting(todayActivityRecords, record: record)
+        }
+    }
+
+    func persistActivityRecordDeletion(id: String, businessDate: BusinessDate?) {
+        cachedActivityRecordsByDate = ActivityRecordCachePolicy.removing(
+            cache: cachedActivityRecordsByDate,
+            recordId: id,
+            businessDate: businessDate
+        )
+        persistCachedActivityRecords()
+        todayActivityRecords.removeAll { $0.id == id }
+        localPendingActivityRecords.removeAll { $0.id == id }
+    }
+
+    func restoreTodayRecordsFromCache() {
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        let cached = cachedActivityRecordsByDate[today.iso] ?? []
+        todayActivityRecords = ActivityRecordCachePolicy.mergedDailyRecords(
+            cached: cached,
+            fetched: nil,
+            pending: pendingShareRecords(for: today),
+            businessDate: today
+        )
+    }
+
+    func pendingShareRecords(for date: BusinessDate) -> [ActivityRecordDTO] {
+        let outbox = ActivityRecordCachePolicy.pendingRecords(
+            from: (try? outboxStore.loadAll()) ?? [],
+            catalog: currentActivityCatalog(),
+            businessDate: date
+        )
+        return RecordPresentationPolicy.deduplicated(localPendingActivityRecords.filter { $0.businessDate == date } + outbox)
+    }
+
+    func hydratePendingRecordsFromOutbox() {
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        let pending = ActivityRecordCachePolicy.pendingRecords(
+            from: (try? outboxStore.loadAll()) ?? [],
+            catalog: currentActivityCatalog(),
+            businessDate: today
+        )
+        for record in pending where !localPendingActivityRecords.contains(where: { $0.id == record.id }) {
+            if todayActivityRecords.contains(where: { ActivityRecordCachePolicy.covers($0, pending: record) }) {
+                continue
+            }
+            localPendingActivityRecords.append(record)
+        }
+    }
+
+    func restoreCachedActivityRecords() {
+        guard let data = UserDefaults.standard.data(forKey: "dc.activityRecordsByDate"),
+              let decoded = try? JSONDecoder().decode([String: [ActivityRecordDTO]].self, from: data)
+        else { return }
+        cachedActivityRecordsByDate = decoded
+    }
+
+    func persistCachedActivityRecords() {
+        guard let data = try? JSONEncoder().encode(cachedActivityRecordsByDate) else { return }
+        UserDefaults.standard.set(data, forKey: "dc.activityRecordsByDate")
+    }
+
+    func restoreCachedBreakthroughEvents() {
+        guard let data = UserDefaults.standard.data(forKey: "dc.shareCardBreakthroughs"),
+              let decoded = try? JSONDecoder().decode([ShareCardBreakthroughSnapshot].self, from: data)
+        else { return }
+        cachedBreakthroughEvents = decoded
+    }
+
+    func persistCachedBreakthroughEvents() {
+        guard let data = try? JSONEncoder().encode(cachedBreakthroughEvents) else { return }
+        UserDefaults.standard.set(data, forKey: "dc.shareCardBreakthroughs")
+    }
+
+    func rememberBreakthrough(_ snapshot: ShareCardBreakthroughSnapshot) {
+        cachedBreakthroughEvents.removeAll { existing in
+            if let recordId = snapshot.recordId, let existingId = existing.recordId, recordId == existingId {
+                return true
+            }
+            return existing.activityTypeId == snapshot.activityTypeId && existing.newValue == snapshot.newValue && existing.delta == snapshot.delta
+        }
+        cachedBreakthroughEvents.append(snapshot)
+        persistCachedBreakthroughEvents()
     }
 
     public func loadActivityRecords(activityTypeId: String?, from: String?, to: String?) async throws -> [ActivityRecordDTO] {
@@ -1217,7 +1330,23 @@ public final class AppSession {
             cursor = page.nextCursor
             pages += 1
         } while cursor != nil && pages < ActivityHistoryPolicy.maxPages
-        return ActivityHistoryPolicy.sorted(RecordPresentationPolicy.deduplicated(items))
+        let sorted = ActivityHistoryPolicy.sorted(RecordPresentationPolicy.deduplicated(items))
+        if activityTypeId == nil {
+            persistFetchedActivityRecordsByDay(sorted, from: from, to: to)
+        }
+        return sorted
+    }
+
+    func persistFetchedActivityRecordsByDay(_ records: [ActivityRecordDTO], from: String?, to: String?) {
+        let grouped = Dictionary(grouping: records, by: { $0.businessDate.iso })
+        if let from, let to, from == to, let date = BusinessDate(iso: from) {
+            persistFetchedActivityRecords(grouped[from] ?? [], replacing: date)
+            return
+        }
+        for (iso, dayRecords) in grouped {
+            guard let date = BusinessDate(iso: iso) else { continue }
+            persistFetchedActivityRecords(dayRecords, replacing: date)
+        }
     }
 
     public func loadRecordMetrics(activityTypeId: String) async throws -> RecordMetricsSnapshot {
@@ -1244,6 +1373,16 @@ public final class AppSession {
         celebrationVoiceMediaId = response.celebration?.voiceClip?.mediaId
         celebrationPhotoImage = nil
         todayActivityRecords = RecordPresentationPolicy.upserting(todayActivityRecords, record: response.record)
+        persistActivityRecordMutation(response.record)
+        if let event = response.breakthroughEvent,
+           let snapshot = ShareCardPolicy.breakthroughSnapshot(
+            from: event,
+            recordId: response.record.id,
+            activityTypeId: response.record.activityTypeId,
+            unit: response.record.unit ?? event.unit
+           ) {
+            rememberBreakthrough(snapshot)
+        }
         await refreshHome()
         await refreshTodayActivityRecords()
         refreshPlanCompletePrompt()
