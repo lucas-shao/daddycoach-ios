@@ -1,6 +1,35 @@
 import Domain
 import SwiftUI
 
+struct ShareCardCanvasBackground: View {
+    let kind: ShareCardKind
+
+    var body: some View {
+        Canvas { context, size in
+            let rect = CGRect(origin: .zero, size: size)
+            context.fill(Path(rect), with: .color(DesignTokens.ColorToken.paper))
+            let breakthrough = kind == .singlePB
+            let center = CGPoint(
+                x: size.width * 0.5,
+                y: size.height * (breakthrough ? 0.36 : 0.33)
+            )
+            let radius = hypot(max(center.x, size.width - center.x), max(center.y, size.height - center.y))
+            let colors: [Color] = breakthrough
+                ? [DesignTokens.ColorToken.amberFill, DesignTokens.ColorToken.noteFill, DesignTokens.ColorToken.paper]
+                : [DesignTokens.ColorToken.cream, DesignTokens.ColorToken.paper.opacity(0.72), DesignTokens.ColorToken.paper]
+            context.fill(
+                Path(rect),
+                with: .radialGradient(
+                    Gradient(colors: colors),
+                    center: center,
+                    startRadius: 0,
+                    endRadius: radius
+                )
+            )
+        }
+    }
+}
+
 struct ShareSunBadge: View {
     var body: some View {
         Canvas { context, size in
@@ -344,12 +373,16 @@ struct ShareRopeHero: View {
 struct ShareHeroArt: View {
     let illustration: ShareCardIllustration
     var body: some View {
-        switch illustration {
-        case .pianoHero: SharePianoHero()
-        case .ropeHero: ShareRopeHero()
-        default:
-            ShareItemIcon(illustration: illustration)
-                .frame(width: 160, height: 160)
+        Group {
+            switch illustration {
+            case .pianoHero: SharePianoHero()
+            case .ropeHero: ShareRopeHero()
+            default:
+                ShareItemIcon(illustration: illustration)
+                    .scaledToFit()
+            }
         }
+        .clipped()
+        .accessibilityHidden(true)
     }
 }

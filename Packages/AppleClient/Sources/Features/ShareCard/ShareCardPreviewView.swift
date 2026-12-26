@@ -24,7 +24,15 @@ struct ShareCardPreviewView: View {
                 width: proxy.size.width - max(safe.leading, 16) - max(safe.trailing, 16),
                 height: proxy.size.height - max(safe.top, 16) - max(safe.bottom, 16)
             )
-            let landscape = available.width >= 888 && available.height >= 600
+            let windowSize = previewWindowSize(fallback: proxy.size)
+            let measured = CGSize(
+                width: min(available.width, windowSize.width - max(safe.leading, 16) - max(safe.trailing, 16)),
+                height: min(available.height, windowSize.height - max(safe.top, 16) - max(safe.bottom, 16))
+            )
+            let landscape = ShareCardPolicy.previewUsesSideBySide(
+                availableWidth: measured.width,
+                availableHeight: measured.height
+            )
             ZStack {
                 DesignTokens.ColorToken.scrim.opacity(0.4).ignoresSafeArea()
                     .background(.ultraThinMaterial)
@@ -270,12 +278,14 @@ struct ShareCardPreviewView: View {
         guard let pngData else { return }
         busyAction = "copy"
         let ok = ShareCardExportService.copyPNG(pngData)
-        busyAction = nil
-        if ok {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            announce(ShareCardPolicy.copySuccessToast)
-        } else {
-            copyFailed = true
+        await MainActor.run {
+            busyAction = nil
+            if ok {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                announce(ShareCardPolicy.copySuccessToast)
+            } else {
+                copyFailed = true
+            }
         }
     }
 
@@ -292,21 +302,32 @@ struct ShareCardPreviewView: View {
             return
         }
         let ok = await ShareCardExportService.savePNG(pngData)
-        busyAction = nil
-        if ok {
-            announce(ShareCardPolicy.saveSuccessToast)
-        } else {
-            saveFailed = true
+        await MainActor.run {
+            busyAction = nil
+            if ok {
+                announce(ShareCardPolicy.saveSuccessToast)
+            } else {
+                saveFailed = true
+            }
         }
     }
 
+    @MainActor
     private func announce(_ text: String) {
         toast = text
         UIAccessibility.post(notification: .announcement, argument: text)
-        Task {
+        Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if toast == text { toast = nil }
         }
+    }
+
+    private func previewWindowSize(fallback: CGSize) -> CGSize {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first {
+            return window.bounds.size
+        }
+        return fallback
     }
 
     private func openSettings() {

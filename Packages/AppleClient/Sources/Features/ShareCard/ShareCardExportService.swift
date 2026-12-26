@@ -26,7 +26,9 @@ enum ShareCardExportService {
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .photo, data: data, options: nil)
             }, completionHandler: { success, _ in
-                continuation.resume(returning: success)
+                DispatchQueue.main.async {
+                    continuation.resume(returning: success)
+                }
             })
         }
     }

@@ -32,6 +32,9 @@ public enum ShareCardPolicy {
     public static let renderingCopy = "正在生成打卡图…"
     public static let previewHint = "复制图片后，去微信群粘贴就好"
     public static let wechatPasteHint = "去微信 → 打开群聊 → 长按输入框 → 粘贴"
+    public static let previewTwoColumnMinWidth: Double = 888
+    public static let previewTwoColumnMinHeight: Double = 600
+    public static let exportPNGMaxBytes = 1_048_576
     public static let planCompletePrompt = "今天的小计划都完成啦！"
     public static let generateTodayCard = "生成今日打卡图"
     public static let generateDailyCard = "生成当日汇总图"
@@ -85,6 +88,41 @@ public enum ShareCardPolicy {
         serverConfirmed: Bool
     ) -> Bool {
         serverConfirmed && plannedCount > 0 && status == CheckInStatus.completed.rawValue
+    }
+
+    /// 首次全完成轻提示：展示后在当次停留期间保持可见；确认已看过之后，刷新/重入只保留补生成入口。
+    public static func planCompletePromptVisibility(
+        plannedCount: Int,
+        status: String,
+        serverConfirmed: Bool,
+        alreadyPrompted: Bool,
+        currentlyVisible: Bool,
+        planState: String
+    ) -> (showPrompt: Bool, showBackfill: Bool) {
+        let backfill = shouldKeepPlanCompleteBackfill(
+            plannedCount: plannedCount,
+            status: status,
+            serverConfirmed: serverConfirmed
+        )
+        if shouldShowPlanCompletePrompt(
+            plannedCount: plannedCount,
+            status: status,
+            serverConfirmed: serverConfirmed,
+            alreadyPrompted: alreadyPrompted,
+            planState: planState
+        ) {
+            return (true, backfill)
+        }
+        if currentlyVisible && backfill && !alreadyPrompted {
+            return (true, backfill)
+        }
+        return (false, backfill)
+    }
+
+    public static func previewUsesSideBySide(availableWidth: Double, availableHeight: Double) -> Bool {
+        availableWidth >= previewTwoColumnMinWidth
+            && availableHeight >= previewTwoColumnMinHeight
+            && availableWidth >= availableHeight
     }
 
     public static func canOfferSingleEntry(
@@ -389,18 +427,83 @@ public enum ShareCardPolicy {
     ) -> (delta: Int, unit: String?)? {
         let unit = resolvedUnit(record: record, type: type)
         let matched = events.first { event in
-            if let recordId = event.recordId, !recordId.isEmpty, recordId != record.id { return false }
-            if let typeId = event.activityTypeId, !typeId.isEmpty, typeId != record.activityTypeId, typeId != type.id, typeId != type.code {
-                return false
-            }
-            if let eventUnit = event.unit?.trimmingCharacters(in: .whitespacesAndNewlines), !eventUnit.isEmpty, let unit, eventUnit != unit {
-                return false
-            }
-            if let value = record.value, event.newValue != value { return false }
-            return event.delta > 0 && event.previousValue + event.delta == event.newValue
+            eventMatches(record: record, type: type, unit: unit, event: event)
         }
         guard let matched else { return nil }
         return (matched.delta, unit)
+    }
+
+    public static func breakthroughSnapshot(
+        from event: BreakthroughEventDTO,
+        recordId: String? = nil,
+        activityTypeId: String? = nil,
+        unit: String? = nil
+    ) -> ShareCardBreakthroughSnapshot? {
+        let delta = event.delta > 0 ? event.delta : (event.newValue - event.previousValue)
+        guard delta > 0, event.previousValue + delta == event.newValue else { return nil }
+        return ShareCardBreakthroughSnapshot(
+            recordId: recordId ?? event.recordId,
+            activityTypeId: activityTypeId ?? event.activityTypeId,
+            unit: unit ?? event.unit,
+            previousValue: event.previousValue,
+            newValue: event.newValue,
+            delta: delta
+        )
+    }
+
+    /// 把庆祝回包、个人最佳事件和本地缓存对齐到具体突破记录。禁止用当前 bestValue 反推差值。
+    public static func resolvedBreakthroughs(
+        records: [ShareCardRecordSnapshot],
+        catalog: [ShareCardCatalogType],
+        celebrationRecordId: String? = nil,
+        celebrationEvent: BreakthroughEventDTO? = nil,
+        cachedEvents: [ShareCardBreakthroughSnapshot] = []
+    ) -> [ShareCardBreakthroughSnapshot] {
+        var collected = cachedEvents
+        if let celebrationEvent, let snapshot = breakthroughSnapshot(
+            from: celebrationEvent,
+            recordId: celebrationRecordId,
+            activityTypeId: celebrationEvent.activityTypeId,
+            unit: celebrationEvent.unit
+        ) {
+            collected.append(snapshot)
+        }
+
+        var resolved: [ShareCardBreakthroughSnapshot] = []
+        for record in records where record.isBreakthrough && record.confirmation == .confirmed && !record.isDeleted {
+            guard case .success(let type, _) = resolveType(for: record, catalog: catalog) else { continue }
+            let unit = resolvedUnit(record: record, type: type)
+            if let match = collected.first(where: { eventMatches(record: record, type: type, unit: unit, event: $0) }) {
+                resolved.append(
+                    ShareCardBreakthroughSnapshot(
+                        recordId: record.id,
+                        activityTypeId: record.activityTypeId,
+                        unit: unit ?? match.unit,
+                        previousValue: match.previousValue,
+                        newValue: match.newValue,
+                        delta: match.delta
+                    )
+                )
+            }
+        }
+        return resolved
+    }
+
+    private static func eventMatches(
+        record: ShareCardRecordSnapshot,
+        type: ShareCardCatalogType,
+        unit: String?,
+        event: ShareCardBreakthroughSnapshot
+    ) -> Bool {
+        if let recordId = event.recordId, !recordId.isEmpty, recordId != record.id { return false }
+        if let typeId = event.activityTypeId, !typeId.isEmpty, typeId != record.activityTypeId, typeId != type.id, typeId != type.code {
+            return false
+        }
+        if let eventUnit = event.unit?.trimmingCharacters(in: .whitespacesAndNewlines), !eventUnit.isEmpty, let unit, eventUnit != unit {
+            return false
+        }
+        if let value = record.value, event.newValue != value { return false }
+        return event.delta > 0 && event.previousValue + event.delta == event.newValue
     }
 
     public static func deltaCaption(delta: (delta: Int, unit: String?)?, unit: String?) -> String? {

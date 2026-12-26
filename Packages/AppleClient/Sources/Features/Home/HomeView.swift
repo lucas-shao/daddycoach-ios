@@ -49,12 +49,16 @@ public struct HomeView: View {
         .navigationBarHidden(true)
         .refreshable {
             await session.refreshHome()
+            session.refreshPlanCompletePrompt()
         }
         .task {
             await session.refreshHome()
             await session.refreshTodayActivityRecords()
             session.refreshPlanCompletePrompt()
             await session.loadDadAvatarImage()
+        }
+        .onDisappear {
+            session.acknowledgePlanCompletePromptIfNeeded()
         }
     }
 

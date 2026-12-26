@@ -97,6 +97,7 @@ public struct PersonalBestDTO: Codable, Sendable {
 
 public struct BreakthroughEventDTO: Codable, Sendable, Hashable {
     public var id: String?
+    public var recordId: String?
     public var activityTypeId: String?
     public var name: String?
     public var unit: String?
@@ -104,6 +105,28 @@ public struct BreakthroughEventDTO: Codable, Sendable, Hashable {
     public var newValue: Int
     public var delta: Int
     public var achievedAt: String?
+
+    public init(
+        id: String? = nil,
+        recordId: String? = nil,
+        activityTypeId: String? = nil,
+        name: String? = nil,
+        unit: String? = nil,
+        previousValue: Int,
+        newValue: Int,
+        delta: Int,
+        achievedAt: String? = nil
+    ) {
+        self.id = id
+        self.recordId = recordId
+        self.activityTypeId = activityTypeId
+        self.name = name
+        self.unit = unit
+        self.previousValue = previousValue
+        self.newValue = newValue
+        self.delta = delta
+        self.achievedAt = achievedAt
+    }
 }
 
 public struct CelebrationPhotoDTO: Codable, Sendable {

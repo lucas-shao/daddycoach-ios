@@ -282,7 +282,7 @@ public struct ShareCardPlanItemSnapshot: Equatable, Sendable, Hashable {
     }
 }
 
-public struct ShareCardBreakthroughSnapshot: Equatable, Sendable, Hashable {
+public struct ShareCardBreakthroughSnapshot: Equatable, Sendable, Hashable, Codable {
     public var recordId: String?
     public var activityTypeId: String?
     public var unit: String?
