@@ -22,7 +22,8 @@ let package = Package(
             ],
             path: "Sources",
             resources: [
-                .process("DesignSystem/Resources/Assets.xcassets")
+                .process("DesignSystem/Resources/Assets.xcassets"),
+                .copy("DesignSystem/Resources/ActivityIcons")
             ]
         ),
         .testTarget(

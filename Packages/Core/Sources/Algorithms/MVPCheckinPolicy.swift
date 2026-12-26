@@ -14,7 +14,7 @@ public enum ActivityVisibilityPolicy {
 
     public static func isLearningPlanItem(code: String, name: String? = nil) -> Bool {
         if learningCodes.contains(code) { return true }
-        if let name, ["数学", "英文", "英语"].contains(name) { return true }
+        if let name, ["数学", "英文"].contains(name) { return true }
         return false
     }
 
@@ -88,6 +88,8 @@ public enum RecordPresentationPolicy {
     public static func pickerSubtitle(code: String, metricType: String, unit: String?) -> String {
         if code == ActivityCode.rope.rawValue { return "记连续跳了多少个" }
         if code == ActivityCode.juggling.rawValue { return "记连续颠了多少个" }
+        if code == ActivityCode.englishDaily.rawValue { return "记今天学了多少分钟" }
+        if code == ActivityCode.reading.rawValue { return "记今天读了多少分钟" }
         switch metricType {
         case MetricType.count.rawValue:
             return unit == "次" ? "记连续做了多少次" : "记连续做了多少个"

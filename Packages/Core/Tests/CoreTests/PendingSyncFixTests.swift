@@ -11,7 +11,7 @@ final class PendingSyncFixTests: XCTestCase {
 
     func testPresetFallbackDoesNotUseCodeAsSubmitId() {
         let fallback = ActivityTypeIdentity.fallbackPresets(cachedCatalog: [])
-        XCTAssertEqual(fallback.map(\.code), ["piano", "dance", "rope", "juggling"])
+        XCTAssertEqual(fallback.map(\.code), ["piano", "dance", "rope", "juggling", "english_daily", "reading"])
         XCTAssertTrue(fallback.allSatisfy { $0.id.isEmpty })
         XCTAssertNil(ActivityTypeIdentity.resolvedServerId(raw: "piano", catalog: fallback))
         XCTAssertFalse(ActivityTypeIdentity.canSubmit(raw: "piano", catalog: fallback))

@@ -219,6 +219,8 @@ struct ShareItemIcon: View {
         case .dance: ShareDanceIcon()
         case .rope, .ropeHero: ShareRopeIcon()
         case .juggling: ShareSoccerIcon()
+        case .englishDaily: EnglishDailyPresetIcon()
+        case .reading: ReadingPresetIcon()
         case .star: ShareStarBadge()
         default: ShareCustomGlyph(illustration: illustration)
         }

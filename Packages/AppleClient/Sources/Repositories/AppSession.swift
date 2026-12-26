@@ -334,8 +334,13 @@ public final class AppSession {
                 activityTypes = presets
                 activityTypeCatalog = presets
             } else {
-                activityTypeCatalog = ActivityVisibilityPolicy.visibleTypes(activityTypeCatalog)
-                activityTypes = ActivityVisibilityPolicy.visibleTypes(activityTypes).filter(\.isActive)
+                let merged = ActivityVisibilityPolicy.visibleTypes(
+                    ActivityTypeIdentity.fallbackPresets(
+                        cachedCatalog: activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog
+                    )
+                )
+                activityTypeCatalog = merged
+                activityTypes = merged.filter(\.isActive)
             }
         }
     }
@@ -1326,7 +1331,9 @@ public final class AppSession {
     }
 
     private func restoreCachedActivityTypes() {
-        let cached = ActivityVisibilityPolicy.visibleTypes(loadCachedActivityTypeCatalog())
+        let cached = ActivityVisibilityPolicy.visibleTypes(
+            ActivityTypeIdentity.fallbackPresets(cachedCatalog: loadCachedActivityTypeCatalog())
+        )
         guard cached.contains(where: { ActivityTypeIdentity.isServerAssignedId($0.id) }) else { return }
         if activityTypeCatalog.isEmpty {
             activityTypeCatalog = cached

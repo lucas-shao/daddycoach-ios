@@ -12,6 +12,8 @@ public enum ShareCardIllustration: String, Equatable, Sendable, Hashable {
     case dance
     case rope
     case juggling
+    case englishDaily
+    case reading
     case pianoHero
     case ropeHero
     case star

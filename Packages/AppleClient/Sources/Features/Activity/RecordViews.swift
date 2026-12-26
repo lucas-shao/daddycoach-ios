@@ -29,9 +29,8 @@ public struct RecordPickerView: View {
                         session.navigate(.recordActivity(activityTypeId: ActivityTypeIdentity.navigationId(for: type), planItemId: nil, source: .extra))
                     } label: {
                         VStack(spacing: 10) {
-                            Image(systemName: ActivityIcon.systemName(code: type.code, iconKey: type.iconKey))
-                                .font(.system(size: 32))
-                                .foregroundStyle(DesignTokens.ColorToken.dad)
+                            ActivityGlyph(code: type.code, iconKey: type.iconKey, symbolSize: 32)
+                                .frame(width: 40, height: 40)
                             Text(type.name).font(DesignTokens.FontToken.body).foregroundStyle(DesignTokens.ColorToken.ink)
                             Text(RecordPresentationPolicy.pickerSubtitle(code: type.code, metricType: type.metricType, unit: type.unit))
                                 .font(DesignTokens.FontToken.caption)

@@ -10,6 +10,7 @@ public struct WeeklyPlanView: View {
     @State private var selectedDayISO: String?
     @State private var draftDays: [BusinessDate: [DraftPlanItem]] = [:]
     @State private var planMessage: String?
+    @State private var blankWeekPrefillApplied = false
 
     public init(session: AppSession) {
         self.session = session
@@ -70,6 +71,7 @@ public struct WeeklyPlanView: View {
         }
         .onChange(of: showingNextWeek) { _, next in
             Task {
+                blankWeekPrefillApplied = false
                 await session.refreshWeeklyPlan(nextWeek: next)
                 rebuildDraft()
             }
@@ -211,22 +213,34 @@ public struct WeeklyPlanView: View {
             )
         )
         draftDays[day] = items
+        blankWeekPrefillApplied = true
         planMessage = nil
     }
 
     private func remove(_ item: DraftPlanItem, from day: BusinessDate) {
         draftDays[day] = (draftDays[day] ?? []).filter { $0.id != item.id }
+        blankWeekPrefillApplied = true
     }
 
     private func rebuildDraft() {
-        var next: [BusinessDate: [DraftPlanItem]] = [:]
-        for day in session.weeklyPlan?.days ?? [] {
+        var next: [BusinessDate: [WeeklyPlanDraftItem]] = [:]
+        let planDays = session.weeklyPlan?.days ?? []
+        for day in planDays {
             let visible = ActivityVisibilityPolicy.visibleWeeklyItems(day.items)
             next[day.businessDate] = visible.map {
-                DraftPlanItem(activityTypeId: $0.activityTypeId, name: $0.name, requirementType: $0.requirementType)
+                WeeklyPlanDraftItem(activityTypeId: $0.activityTypeId, name: $0.name, requirementType: $0.requirementType)
             }
         }
-        draftDays = next
+        let prefilled = WeeklyPlanDraftPolicy.applyingBlankWeekPrefill(
+            days: planDays,
+            draft: next,
+            catalog: selectableTypes,
+            alreadyApplied: blankWeekPrefillApplied
+        )
+        blankWeekPrefillApplied = prefilled.applied
+        draftDays = prefilled.draft.mapValues { items in
+            items.map { DraftPlanItem(activityTypeId: $0.activityTypeId, name: $0.name, requirementType: $0.requirementType) }
+        }
         selectedDayISO = selectedDayISO ?? days.first?.iso
     }
 
@@ -242,6 +256,7 @@ public struct WeeklyPlanView: View {
                 }
             }
             draftDays = next
+            blankWeekPrefillApplied = true
             planMessage = preview.skippedInactiveCount > 0 ? "已经跳过停用或失效的项目" : "已按上周安排填好，确认后点「安排好啦」"
         }
     }

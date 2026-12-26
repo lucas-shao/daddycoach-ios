@@ -41,6 +41,8 @@ enum ActivityIcon {
         case "dance": return "figure.dance"
         case "rope": return "figure.jumprope"
         case "soccer", "juggling": return "soccerball"
+        case "english_daily": return "textformat.abc"
+        case "reading": return "book.closed"
         case "brush": return "paintbrush.pointed"
         case "book": return "book"
         case "star": return "star"
@@ -59,6 +61,8 @@ enum ActivityIcon {
             case "dance": return "figure.dance"
             case "rope": return "figure.jumprope"
             case "juggling": return "soccerball"
+            case "english_daily": return "textformat.abc"
+            case "reading": return "book.closed"
             case "math", "english":
                 return FeatureFlags.learningEnabled ? (code == "math" ? "function" : "textformat.abc") : "star"
             default: return "star"

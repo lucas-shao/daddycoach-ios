@@ -100,8 +100,12 @@ public struct ActivityHistoryView: View {
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.secondary)
                 .frame(width: 120, alignment: .leading)
-            Image(systemName: ActivityIcon.systemName(code: "", iconKey: catalog(for: record)?.iconKey ?? ""))
-                .foregroundStyle(DesignTokens.ColorToken.dad)
+            ActivityGlyph(
+                code: catalog(for: record)?.code ?? "",
+                iconKey: catalog(for: record)?.iconKey ?? "",
+                symbolSize: 20
+            )
+            .frame(width: 28, height: 28)
             Text(ActivityHistoryPolicy.displayName(for: record, catalog: catalogList))
                 .font(DesignTokens.FontToken.body)
             Text(ActivityHistoryPolicy.scoreCaption(value: record.value, unit: record.unit, metricType: catalog(for: record)?.metricType))
