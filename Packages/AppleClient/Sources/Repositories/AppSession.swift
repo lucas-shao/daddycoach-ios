@@ -150,8 +150,8 @@ public final class AppSession {
         }
         self.nickname = familyStore.loadNickname() ?? ""
         self.isMuted = autoPlayStore.loadMuted()
-        restoreCachedActivityTypes()
         self.playbackClient = MediaPlaybackService(client: DefaultAPIClient(transport: transport, tokenProvider: { nil }))
+        restoreCachedActivityTypes()
         restoreBinding()
         rebuildClients()
         notifications.onDeepLink = { [weak self] intent in
