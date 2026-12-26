@@ -100,6 +100,113 @@ final class HomeV6AndEditPolicyTests: XCTestCase {
         )
     }
 
+    func testIncompleteReasonCoverageHidesEntryForAllRemainingAndFullPerItem() {
+        let unfinishedReading = [
+            IncompletePlanItemState(planItemId: "p-rd", name: "阅读", status: "pending", explained: false)
+        ]
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "planned", items: unfinishedReading, reasons: [])
+        )
+
+        let allRemaining = HomeIncompleteReasonDTO(
+            id: "reason-all",
+            targetItemIds: ["p-rd"],
+            status: "active",
+            version: 1,
+            transcript: "今天去同学家玩了",
+            targetType: "all_remaining"
+        )
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowExplainedCard(
+                planState: "planned",
+                items: unfinishedReading,
+                reasons: [allRemaining]
+            )
+        )
+        XCTAssertFalse(
+            IncompleteReasonPolicy.shouldShowHomeEntry(
+                planState: "planned",
+                items: unfinishedReading,
+                reasons: [allRemaining]
+            )
+        )
+        XCTAssertEqual(
+            IncompleteReasonPolicy.remainingUnexplainedItems(items: unfinishedReading, reasons: [allRemaining]).count,
+            0
+        )
+
+        let twoUnfinished = [
+            IncompletePlanItemState(planItemId: "p-en", name: "英语", status: "pending", explained: false),
+            IncompletePlanItemState(planItemId: "p-rd", name: "阅读", status: "pending", explained: false)
+        ]
+        let fullPerItem = [
+            HomeIncompleteReasonDTO(id: "r-en", targetItemIds: ["p-en"], status: "active", version: 1, transcript: "英语没做完", targetType: "single"),
+            HomeIncompleteReasonDTO(id: "r-rd", targetItemIds: ["p-rd"], status: "active", version: 1, transcript: "阅读没做完", targetType: "single")
+        ]
+        XCTAssertFalse(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "planned", items: twoUnfinished, reasons: fullPerItem)
+        )
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowExplainedCard(planState: "planned", items: twoUnfinished, reasons: fullPerItem)
+        )
+    }
+
+    func testIncompleteReasonPartialCoverageKeepsEntryAndWithdrawRestoresIt() {
+        let twoUnfinished = [
+            IncompletePlanItemState(planItemId: "p-en", name: "英语", status: "pending", explained: false),
+            IncompletePlanItemState(planItemId: "p-rd", name: "阅读", status: "pending", explained: false)
+        ]
+        let partial = HomeIncompleteReasonDTO(
+            id: "r-en",
+            targetItemIds: ["p-en"],
+            status: "active",
+            version: 1,
+            transcript: "英语作业多",
+            targetType: "single"
+        )
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "planned", items: twoUnfinished, reasons: [partial])
+        )
+        XCTAssertEqual(
+            IncompleteReasonPolicy.remainingUnexplainedItems(items: twoUnfinished, reasons: [partial]).map(\.planItemId),
+            ["p-rd"]
+        )
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowExplainedCard(planState: "planned", items: twoUnfinished, reasons: [partial])
+        )
+
+        let withdrawn = HomeIncompleteReasonDTO(
+            id: "reason-all",
+            targetItemIds: ["p-rd"],
+            status: "withdrawn",
+            version: 2,
+            transcript: "今天去同学家玩了",
+            targetType: "all_remaining"
+        )
+        let onlyReading = [
+            IncompletePlanItemState(planItemId: "p-rd", name: "阅读", status: "pending", explained: false)
+        ]
+        XCTAssertTrue(
+            IncompleteReasonPolicy.shouldShowHomeEntry(planState: "planned", items: onlyReading, reasons: [withdrawn])
+        )
+        XCTAssertFalse(
+            IncompleteReasonPolicy.shouldShowExplainedCard(planState: "planned", items: onlyReading, reasons: [withdrawn])
+        )
+        XCTAssertEqual(
+            IncompleteReasonPolicy.remainingUnexplainedItems(items: onlyReading, reasons: [withdrawn]).map(\.planItemId),
+            ["p-rd"]
+        )
+    }
+
+    func testHomeIncompleteReasonDTODecodesTargetType() throws {
+        let json = """
+        {"id":"r-all","targetType":"all_remaining","targetItemIds":["p-rd"],"status":"active","version":1,"transcript":"今天去同学家玩了"}
+        """.data(using: .utf8)!
+        let dto = try JSONDecoder().decode(HomeIncompleteReasonDTO.self, from: json)
+        XCTAssertEqual(dto.targetType, "all_remaining")
+        XCTAssertEqual(dto.targetItemIds, ["p-rd"])
+    }
+
     func testPatchIncompleteReasonEndpointCarriesVersionAndIdempotencyHeaders() throws {
         let body = CreateIncompleteReasonRequest(
             businessDate: BusinessDate(iso: "2026-12-26")!,

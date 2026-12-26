@@ -168,7 +168,38 @@ public enum IncompleteReasonPolicy {
         if planState == PlanState.rest.rawValue || planState == PlanState.unplanned.rawValue { return false }
         let unfinished = items.filter { $0.status != PlanItemStatus.completed.rawValue }
         guard !unfinished.isEmpty else { return false }
-        return reasons.contains { $0.status == "active" } || unfinished.contains(where: \.explained)
+        let covered = applyingReasonCoverage(items: items, reasons: reasons)
+        return reasons.contains { $0.status == "active" }
+            || unfinished.contains(where: \.explained)
+            || covered.contains { $0.status != PlanItemStatus.completed.rawValue && $0.explained }
+    }
+
+    /// Marks unfinished items explained when an active reason covers them.
+    /// `all_remaining` covers every remaining unfinished item; per-item reasons cover `targetItemIds`.
+    public static func applyingReasonCoverage(
+        items: [IncompletePlanItemState],
+        reasons: [HomeIncompleteReasonDTO]
+    ) -> [IncompletePlanItemState] {
+        let active = reasons.filter { $0.status == "active" }
+        let coversAllRemaining = active.contains {
+            $0.targetType == IncompleteTargetType.allRemaining.rawValue
+        }
+        let coveredIds = Set(active.flatMap(\.targetItemIds))
+        return items.map { item in
+            guard item.status != PlanItemStatus.completed.rawValue else { return item }
+            var next = item
+            if item.explained || coversAllRemaining || coveredIds.contains(item.planItemId) {
+                next.explained = true
+            }
+            return next
+        }
+    }
+
+    public static func remainingUnexplainedItems(
+        items: [IncompletePlanItemState],
+        reasons: [HomeIncompleteReasonDTO]
+    ) -> [IncompletePlanItemState] {
+        remainingItems(applyingReasonCoverage(items: items, reasons: reasons))
     }
 
     public static func shouldShowHomeEntry(
@@ -176,6 +207,17 @@ public enum IncompleteReasonPolicy {
         items: [IncompletePlanItemState]
     ) -> Bool {
         shouldShowHomeEntry(planState: planState, mandatory: items, optional: [])
+    }
+
+    public static func shouldShowHomeEntry(
+        planState: String?,
+        items: [IncompletePlanItemState],
+        reasons: [HomeIncompleteReasonDTO]
+    ) -> Bool {
+        shouldShowHomeEntry(
+            planState: planState,
+            items: applyingReasonCoverage(items: items, reasons: reasons)
+        )
     }
 
     public static func mutationKind(existingActiveId: String?) -> IncompleteReasonMutationKind {

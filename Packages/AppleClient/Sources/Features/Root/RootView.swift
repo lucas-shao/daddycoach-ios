@@ -14,8 +14,10 @@ public struct RootView: View {
             if session.isBound {
                 NavigationStack(path: $session.path) {
                     HomeView(session: session)
+                        .sessionToastOverlay(session)
                         .navigationDestination(for: AppRoute.self) { route in
                             destination(route)
+                                .sessionToastOverlay(session)
                         }
                 }
             } else {
@@ -28,19 +30,6 @@ public struct RootView: View {
         }
         .fullScreenCover(item: shareCardBinding) { _ in
             ShareCardPreviewView(session: session)
-        }
-        .overlay(alignment: .top) {
-            if let toast = session.recordToast {
-                Text(toast)
-                    .font(DesignTokens.FontToken.body)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(DesignTokens.ColorToken.dad)
-                    .clipShape(Capsule())
-                    .padding(.top, 24)
-                    .accessibilityIdentifier(toast == ProductCopy.weeklyPlanSaved ? "weeklyPlan.saved.toast" : "record.success.toast")
-            }
         }
         .task {
             ShareCardFonts.registerIfPresent()
@@ -179,6 +168,35 @@ public struct RootView: View {
         case .timeAnomalyConfirm:
             TimeAnomalyConfirmView(session: session)
         }
+    }
+}
+
+private struct SessionToastOverlay: ViewModifier {
+    @Bindable var session: AppSession
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            if let toast = session.recordToast {
+                Text(toast)
+                    .font(DesignTokens.FontToken.body)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .background(DesignTokens.ColorToken.dad)
+                    .clipShape(Capsule())
+                    .padding(.top, 24)
+                    .accessibilityIdentifier(toast == ProductCopy.weeklyPlanSaved ? "weeklyPlan.saved.toast" : "record.success.toast")
+                    .accessibilityAddTraits(.isStaticText)
+                    .allowsHitTesting(false)
+                    .zIndex(1000)
+            }
+        }
+    }
+}
+
+private extension View {
+    func sessionToastOverlay(_ session: AppSession) -> some View {
+        modifier(SessionToastOverlay(session: session))
     }
 }
 
