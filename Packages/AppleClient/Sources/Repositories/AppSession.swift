@@ -26,6 +26,12 @@ public final class AppSession {
     public var banner: String?
     public var path: [AppRoute] = []
     public var overlay: OverlayRoute?
+    public var shareCardPresentation: ShareCardPresentation?
+    public var shareCardReturnOverlay: OverlayRoute?
+    public var suppressCelebrationAutoPlay = false
+    public var planCompletePromptVisible = false
+    public var planCompleteBackfillVisible = false
+    public var localPendingActivityRecords: [ActivityRecordDTO] = []
     public var pendingDeepLink: DeepLinkIntent?
     public var highlightPending = false
     public var explainedSuccessVisible = false
@@ -616,6 +622,7 @@ public final class AppSession {
         } catch {
             lastActivityHint = ProductCopy.offlinePB
             banner = ProductCopy.offlinePB
+            rememberOfflineShareRecord(body, key: key)
             await migrateAndDrainOutbox()
         }
     }
@@ -1173,7 +1180,13 @@ public final class AppSession {
             let records = try await loadActivityRecords(activityTypeId: nil, from: today.iso, to: today.iso)
             todayActivityRecords = RecordPresentationPolicy.deduplicated(
                 ActivityVisibilityPolicy.visibleRecords(records, catalog: activityTypeCatalog)
+                    + localPendingActivityRecords.filter { pending in
+                        !records.contains(where: { $0.activityTypeId == pending.activityTypeId && $0.value == pending.value && $0.completedAt == pending.completedAt })
+                    }
             )
+            localPendingActivityRecords.removeAll { pending in
+                records.contains(where: { $0.activityTypeId == pending.activityTypeId && $0.value == pending.value && $0.completedAt == pending.completedAt })
+            }
         } catch {
             // 首页与选择页保留上次成功列表
         }
@@ -1228,6 +1241,7 @@ public final class AppSession {
         todayActivityRecords = RecordPresentationPolicy.upserting(todayActivityRecords, record: response.record)
         await refreshHome()
         await refreshTodayActivityRecords()
+        refreshPlanCompletePrompt()
         if let plan = weeklyPlan {
             let today = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
             let nextWeekStart = BusinessCalendar.addingDays(7, to: BusinessCalendar.weekStart(containing: today))

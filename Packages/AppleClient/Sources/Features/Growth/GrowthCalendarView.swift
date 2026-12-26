@@ -279,6 +279,32 @@ public struct GrowthCalendarView: View {
                     }
                 }
 
+                if let detail = selectedDetail,
+                   ShareCardPolicy.canOfferSummaryEntry(
+                    records: detail.activities.compactMap { activity in
+                        guard let typeId = activity.activityTypeId else { return nil }
+                        return ShareCardRecordSnapshot(
+                            id: activity.id,
+                            activityTypeId: typeId,
+                            name: activity.name,
+                            value: activity.value,
+                            unit: activity.unit,
+                            completedAt: activity.completedAt ?? "",
+                            businessDate: activity.businessDate ?? detail.businessDate,
+                            source: activity.source ?? "extra",
+                            isBreakthrough: activity.isBreakthrough ?? false,
+                            version: activity.version ?? 1
+                        )
+                    },
+                    catalog: session.shareCatalog,
+                    planItems: (detail.mandatory + detail.optional).map {
+                        ShareCardPlanItemSnapshot(code: "", name: $0.name, status: $0.status, source: .mandatory)
+                    }
+                   ) {
+                    DCButton(ShareCardPolicy.generateDailyCard, kind: .secondary) {
+                        session.presentDailyShareCard(date: selectedDate, detail: detail)
+                    }
+                }
                 DCButton("查看这一天的详情") {
                     session.navigate(.growthDailyDetail(date: GrowthCalendarPolicy.detailDateISO(selected: selectedDate)))
                 }

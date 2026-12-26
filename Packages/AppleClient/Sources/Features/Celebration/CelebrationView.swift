@@ -1,3 +1,4 @@
+import Algorithms
 import Domain
 import SwiftUI
 import UIKit
@@ -76,11 +77,29 @@ public struct CelebrationView: View {
                         session.overlay = nil
                         session.navigate(.personalBest)
                     }
+                    Spacer()
+                    Button(ShareCardPolicy.generateSingleCard) {
+                        session.audio.stopPlayback()
+                        if let record = session.celebration?.record {
+                            session.presentSingleShareCard(record: record)
+                        }
+                    }
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+                    .background(DesignTokens.ColorToken.mustFill)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .accessibilityLabel("生成打卡图")
                 }
             }
         }
         .task {
             await session.prepareCelebrationPresentation()
+            if session.suppressCelebrationAutoPlay {
+                session.suppressCelebrationAutoPlay = false
+                return
+            }
             let played = await session.autoPlayCelebrationVoice()
             if let eventId = session.celebration?.celebration?.eventId {
                 let body = CelebrationReceiptRequest(presented: true, played: played, skipped: false)

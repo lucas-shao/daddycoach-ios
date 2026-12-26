@@ -52,6 +52,8 @@ public struct HomeView: View {
         }
         .task {
             await session.refreshHome()
+            await session.refreshTodayActivityRecords()
+            session.refreshPlanCompletePrompt()
             await session.loadDadAvatarImage()
         }
     }
@@ -160,8 +162,36 @@ public struct HomeView: View {
                         planRow(item, choice: true)
                     }
                     swapRow
+                    planCompleteShareRow
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var planCompleteShareRow: some View {
+        if session.planCompletePromptVisible || session.planCompleteBackfillVisible {
+            VStack(alignment: .leading, spacing: 8) {
+                if session.planCompletePromptVisible {
+                    Text(ShareCardPolicy.planCompletePrompt)
+                        .font(DesignTokens.FontToken.body)
+                        .foregroundStyle(DesignTokens.ColorToken.choiceStrong)
+                }
+                Button(ShareCardPolicy.generateTodayCard) {
+                    session.markPlanCompletePromptSeen(for: session.home?.businessDate ?? BusinessCalendar.businessDate(from: Date()))
+                    if let date = session.home?.businessDate {
+                        session.presentDailyShareCard(date: date, records: session.mergedTodayRecords())
+                    }
+                }
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+                .background(DesignTokens.ColorToken.mustFill)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityLabel(ShareCardPolicy.generateTodayCard)
+            }
+            .padding(.top, 4)
         }
     }
 
@@ -184,13 +214,28 @@ public struct HomeView: View {
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.mustBlue)
                         .dcMinTouch()
+                    if ShareCardPolicy.canOfferSummaryEntry(
+                        records: session.mergedTodayRecords().map { ShareCardPolicy.recordSnapshot(from: $0, confirmation: session.confirmation(for: $0)) },
+                        catalog: session.shareCatalog,
+                        planItems: []
+                    ) {
+                        Button(ShareCardPolicy.generateTodayCard) {
+                            if let date = session.home?.businessDate {
+                                session.presentDailyShareCard(date: date, records: session.mergedTodayRecords())
+                            }
+                        }
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                        .dcMinTouch()
+                        .accessibilityLabel(ShareCardPolicy.generateTodayCard)
+                    }
                 }
-                if session.todayActivityRecords.isEmpty {
+                if session.mergedTodayRecords().isEmpty {
                     Text("练完一项就可以记在这里，休息日也可以自由记录")
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                 } else {
-                    ForEach(session.todayActivityRecords, id: \.id) { record in
+                    ForEach(session.mergedTodayRecords(), id: \.id) { record in
                         HStack {
                             Text(ActivityHistoryPolicy.displayName(for: record, catalog: catalog))
                                 .font(DesignTokens.FontToken.body)
@@ -203,8 +248,20 @@ public struct HomeView: View {
                                 )
                             )
                             .font(DesignTokens.FontToken.body)
-                            if record.isBreakthrough {
+                            if record.isBreakthrough, session.confirmation(for: record) == .confirmed {
                                 DCBadge("新纪录", tone: .amber)
+                            }
+                            if ShareCardPolicy.canOfferSingleEntry(
+                                record: ShareCardPolicy.recordSnapshot(from: record, confirmation: session.confirmation(for: record)),
+                                catalog: session.shareCatalog
+                            ) {
+                                Button(ShareCardPolicy.generateSingleCard) {
+                                    session.presentSingleShareCard(record: record, confirmation: session.confirmation(for: record))
+                                }
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                                .dcMinTouch()
+                                .accessibilityLabel("生成打卡图，\(ActivityHistoryPolicy.displayName(for: record, catalog: catalog))")
                             }
                         }
                     }

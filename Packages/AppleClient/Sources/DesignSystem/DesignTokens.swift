@@ -24,6 +24,19 @@ public enum DesignTokens {
         public static let challengeFill = Color("dcChallengeFill", bundle: .module)
         public static let selectionPath = Color("dcSelectionPath", bundle: .module)
         public static let shadow = Color(red: 89 / 255, green: 66 / 255, blue: 27 / 255).opacity(0.04)
+        public static let cream = Color("dcCream", bundle: .module)
+        public static let rule = Color("dcRule", bundle: .module)
+        public static let brand = Color("dcBrand", bundle: .module)
+        public static let mintStroke = Color("dcMintStroke", bundle: .module)
+        public static let skyInk = Color("dcSkyInk", bundle: .module)
+        public static let goldRule = Color("dcGoldRule", bundle: .module)
+        public static let scrim = Color("dcScrim", bundle: .module)
+        public static let modalShadow = Color("dcModalShadow", bundle: .module)
+        public static let control = Color("dcControl", bundle: .module)
+        public static let confettiMint = Color("dcConfettiMint", bundle: .module)
+        public static let confettiPurple = Color("dcConfettiPurple", bundle: .module)
+        public static let confettiCoral = Color("dcConfettiCoral", bundle: .module)
+        public static let confettiSun = Color("dcConfettiSun", bundle: .module)
     }
 
     public enum FontToken {

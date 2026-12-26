@@ -49,9 +49,43 @@ public struct GrowthDailyDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header(detail)
+                    if ShareCardPolicy.canOfferSummaryEntry(
+                        records: detail.activities.compactMap { activity in
+                            guard let typeId = activity.activityTypeId else { return nil }
+                            return ShareCardRecordSnapshot(
+                                id: activity.id,
+                                activityTypeId: typeId,
+                                name: activity.name,
+                                value: activity.value,
+                                unit: activity.unit,
+                                completedAt: activity.completedAt ?? "",
+                                businessDate: activity.businessDate ?? detail.businessDate,
+                                source: activity.source ?? "extra",
+                                isBreakthrough: activity.isBreakthrough ?? false,
+                                version: activity.version ?? 1
+                            )
+                        },
+                        catalog: session.shareCatalog,
+                        planItems: (detail.mandatory + detail.optional).map {
+                            ShareCardPlanItemSnapshot(code: "", name: $0.name, status: $0.status, source: .mandatory)
+                        }
+                    ) {
+                        HStack {
+                            Spacer()
+                            Button(ShareCardPolicy.generateDailyCard) {
+                                session.presentDailyShareCard(date: detail.businessDate, detail: detail)
+                            }
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 48)
+                            .background(DesignTokens.ColorToken.mustFill)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                    }
                     summaryCards(detail)
-                    planCard(title: "必打卡", items: visibleItems(detail.mandatory), tone: .must)
-                    planCard(title: "今日选择", items: visibleItems(detail.optional), tone: .choice)
+                    planCard(title: "必打卡", items: visibleItems(detail.mandatory), tone: .must, detail: detail)
+                    planCard(title: "今日选择", items: visibleItems(detail.optional), tone: .choice, detail: detail)
                     if let summary = GrowthDailyDetailPolicy.incompleteSummary(mandatory: visibleItems(detail.mandatory), optional: visibleItems(detail.optional)) {
                         DCDegradedBanner(summary)
                     }
@@ -103,7 +137,7 @@ public struct GrowthDailyDetailView: View {
         }
     }
 
-    private func planCard(title: String, items: [CheckInDetailItemDTO], tone: DCBadge.Tone) -> some View {
+    private func planCard(title: String, items: [CheckInDetailItemDTO], tone: DCBadge.Tone, detail: CheckInDetailDTO) -> some View {
         DCCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -141,6 +175,15 @@ public struct GrowthDailyDetailView: View {
                                 Text(GrowthDailyDetailPolicy.clockCaption(item.completedAt))
                                     .font(DesignTokens.FontToken.caption)
                                     .foregroundStyle(DesignTokens.ColorToken.secondary)
+                                if item.status == "completed",
+                                   let record = matchingRecord(for: item, detail: detail) {
+                                    Button(ShareCardPolicy.generateSingleCard) {
+                                        session.presentSingleShareCard(record: record, detail: detail)
+                                    }
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                                    .dcMinTouch()
+                                }
                             }
                         }
                     }
@@ -166,6 +209,14 @@ public struct GrowthDailyDetailView: View {
                                     Text(ActivityHistoryPolicy.scoreCaption(value: activity.value, unit: activity.unit, metricType: nil))
                                     if activity.isBreakthrough == true {
                                         DCBadge("新纪录", tone: .amber)
+                                    }
+                                    if let record = activityRecord(from: activity, date: detail.businessDate) {
+                                        Button(ShareCardPolicy.generateSingleCard) {
+                                            session.presentSingleShareCard(record: record, detail: detail)
+                                        }
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                                        .dcMinTouch()
                                     }
                                 }
                             }
@@ -206,6 +257,30 @@ public struct GrowthDailyDetailView: View {
             let name = item.name ?? catalogName(item.activityTypeId)
             return !ActivityVisibilityPolicy.isLearningPlanItem(code: "", name: name)
         }
+    }
+
+    private func matchingRecord(for item: CheckInDetailItemDTO, detail: CheckInDetailDTO) -> ActivityRecordDTO? {
+        detail.activities.compactMap { activityRecord(from: $0, date: detail.businessDate) }
+            .first { record in
+                let name = record.name ?? catalogName(record.activityTypeId)
+                return name == item.name
+            }
+    }
+
+    private func activityRecord(from activity: CheckInActivityDTO, date: BusinessDate) -> ActivityRecordDTO? {
+        guard let typeId = activity.activityTypeId else { return nil }
+        return ActivityRecordDTO(
+            id: activity.id,
+            activityTypeId: typeId,
+            name: activity.name,
+            value: activity.value,
+            unit: activity.unit,
+            completedAt: activity.completedAt ?? "",
+            businessDate: activity.businessDate ?? date,
+            source: activity.source ?? "extra",
+            isBreakthrough: activity.isBreakthrough ?? false,
+            version: activity.version ?? 1
+        )
     }
 
     private func catalogName(_ id: String?) -> String {
