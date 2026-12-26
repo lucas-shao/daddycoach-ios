@@ -76,13 +76,45 @@ extension AppSession {
         return picked.mediaId
     }
 
+    struct LoadedPlayback: Sendable {
+        var data: Data
+        var usedCache: Bool
+    }
+
     func loadPlaybackData(mediaId: String) async throws -> Data {
-        if let cached = files.cachedPlaybackURL(mediaId: mediaId) {
-            return try Data(contentsOf: cached)
+        try await loadPlaybackPayload(mediaId: mediaId).data
+    }
+
+    func loadPlaybackPayload(mediaId: String, forceDownload: Bool = false) async throws -> LoadedPlayback {
+        if !forceDownload, let cached = files.cachedPlaybackData(mediaId: mediaId) {
+            if PlaybackFormatPolicy.isLikelyPlayableCache(cached), audio.canDecode(cached) {
+                return LoadedPlayback(data: cached, usedCache: true)
+            }
+            files.invalidatePlaybackCache(mediaId: mediaId)
+        } else if forceDownload {
+            files.invalidatePlaybackCache(mediaId: mediaId)
         }
         let data = try await playbackService.downloadPlayback(mediaId: mediaId, deviceToken: currentDeviceToken)
         _ = try? files.cachePlayback(mediaId: mediaId, data: data)
-        return data
+        return LoadedPlayback(data: data, usedCache: false)
+    }
+
+    /// 缓存格式不对或解码失败时删掉旧文件，再下载一次。
+    func playMediaWithCacheRecovery(mediaId: String) async throws {
+        let payload = try await loadPlaybackPayload(mediaId: mediaId)
+        do {
+            try audio.playData(payload.data)
+        } catch {
+            guard PlaybackFormatPolicy.shouldRedownloadAfterCacheMissOrFailure(
+                usedCache: payload.usedCache,
+                playbackSucceeded: false
+            ) else {
+                throw error
+            }
+            files.invalidatePlaybackCache(mediaId: mediaId)
+            let fresh = try await loadPlaybackPayload(mediaId: mediaId, forceDownload: true)
+            try audio.playData(fresh.data)
+        }
     }
 
     func loadPrivateImage(mediaId: String) async -> UIImage? {

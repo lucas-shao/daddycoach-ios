@@ -90,6 +90,8 @@ required_files=(
   Packages/Core/Sources/Algorithms/GrowthDailyDetailPolicy.swift
   Packages/Core/Sources/Algorithms/GrowthCalendarPolicy.swift
   Packages/Core/Sources/Algorithms/FamilyAssetPolicy.swift
+  Packages/Core/Sources/Algorithms/PlaybackFormatPolicy.swift
+  Packages/Core/Sources/Algorithms/AutoPlayPolicy.swift
   Packages/Core/Tests/CoreTests/PairingErrorPolicyTests.swift
   Packages/Core/Tests/CoreTests/GrowthAndActivityPagesTests.swift
   Packages/Core/Tests/CoreTests/GrowthCalendarPolicyTests.swift
@@ -98,6 +100,9 @@ required_files=(
   Packages/Core/Tests/CoreTests/Phase3ContractTests.swift
   Packages/Core/Tests/CoreTests/APIBaseURLTests.swift
   Packages/Core/Tests/CoreTests/FamilyAssetPolicyTests.swift
+  Packages/Core/Tests/CoreTests/PlaybackFormatPolicyTests.swift
+  Packages/Core/Tests/CoreTests/AutoPlayPolicyTests.swift
+  Packages/AppleClient/Sources/Persistence/AutoPlayRecordStore.swift
   Packages/AppleClient/Package.swift
   Packages/AppleClient/Sources/DesignSystem/DesignTokens.swift
   Packages/AppleClient/Sources/Persistence/SwiftDataModels.swift
