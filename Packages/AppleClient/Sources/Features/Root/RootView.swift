@@ -83,13 +83,15 @@ public struct RootView: View {
         case .activityTypeManage:
             ActivityTypeManageView(session: session)
         case .growthCalendar:
-            GrowthCalendarView(session: session)
+            GrowthRecordView(session: session, initialSegment: .calendar, initialDateISO: session.growthFocusDateISO)
+        case .growthCalendarDate(let date):
+            GrowthRecordView(session: session, initialSegment: .calendar, initialDateISO: date)
         case .growthDailyDetail(let date):
-            GrowthDailyDetailView(session: session, date: date)
+            GrowthRecordView(session: session, initialSegment: .calendar, initialDateISO: date)
         case .activityHistory:
-            ActivityHistoryView(session: session)
+            GrowthRecordView(session: session, initialSegment: .calendar, initialDateISO: session.growthFocusDateISO)
         case .personalBest:
-            PersonalBestView(session: session)
+            GrowthRecordView(session: session, initialSegment: .personalBest, initialDateISO: nil)
         case .personalBestHistory(let activityTypeId):
             PersonalBestHistoryView(session: session, activityTypeId: activityTypeId)
         case .wrongBook:
@@ -145,6 +147,8 @@ public struct RootView: View {
             IncompleteReasonView(session: session, scope: scope)
         case .homeRecordEdit(let recordId):
             HomeRecordEditSheet(session: session, recordId: recordId)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         case .celebration, .checkInCelebration:
             CelebrationView(session: session)
         case .mathSwitchConfirm:

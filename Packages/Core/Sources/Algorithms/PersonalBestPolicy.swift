@@ -5,10 +5,30 @@ import Wire
 public enum PersonalBestPolicy {
     public static let emptyCopy = ProductCopy.firstPBEmpty
     public static let compareHint = "只和自己比"
+    public static let subtitle = "只和自己比，每一次进步都值得开心"
+    public static let badgeTitle = "个人最佳"
+    public static let countMetricLabel = "一次最多"
+    public static let durationMetricLabel = "单次最长"
     public static let allTypesFilterId = ""
 
     public static func hasRecord(_ item: PersonalBestItemDTO) -> Bool {
         item.bestValue != nil
+    }
+
+    public static func recordedItems(_ items: [PersonalBestItemDTO], catalog: [ActivityTypeDTO]) -> [PersonalBestItemDTO] {
+        quantifiableItems(items, catalog: catalog).filter(hasRecord)
+    }
+
+    public static func recordCountCaption(_ count: Int) -> String {
+        "已有 \(count) 项纪录"
+    }
+
+    public static func metricLabel(metricType: String?) -> String {
+        metricType == MetricType.minutes.rawValue ? durationMetricLabel : countMetricLabel
+    }
+
+    public static func gridColumnCount(recordCount: Int) -> Int {
+        recordCount > 4 ? 3 : 2
     }
 
     public static func scoreCaption(_ item: PersonalBestItemDTO) -> String {
@@ -19,7 +39,20 @@ public enum PersonalBestPolicy {
 
     public static func achievedCaption(_ achievedAt: String?) -> String {
         guard let achievedAt, !achievedAt.isEmpty else { return "还没有达成时间" }
+        if let date = achievedDate(achievedAt) {
+            return "\(date.month) 月 \(date.day) 日 达到"
+        }
         return "\(GrowthDailyDetailPolicy.dateTimeCaption(achievedAt)) 达到"
+    }
+
+    public static func achievedDate(_ achievedAt: String) -> BusinessDate? {
+        if achievedAt.count >= 10, let date = BusinessDate(iso: String(achievedAt.prefix(10))) {
+            return date
+        }
+        if let parsed = DadNoteTextPolicy.parseISO8601(achievedAt) {
+            return BusinessCalendar.businessDate(from: parsed)
+        }
+        return nil
     }
 
     public static func breakthroughCountCaption(_ events: [BreakthroughEventDTO]?) -> String {

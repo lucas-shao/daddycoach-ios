@@ -27,6 +27,7 @@ public struct HomeRecordEditSheet: View {
                 Spacer()
                 Button(HomeRecordEditPolicy.cancelTitle) { session.overlay = nil }
                     .dcMinTouch()
+                    .accessibilityIdentifier("home.recordEdit.cancel")
             }
             if let record {
                 Text(currentScore(record))

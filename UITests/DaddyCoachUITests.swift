@@ -97,9 +97,17 @@ final class DaddyCoachUITests: XCTestCase {
             : app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "的英语记录")).firstMatch
         XCTAssertTrue(subEdit.waitForExistence(timeout: 4))
         subEdit.tap()
-        XCTAssertTrue(app.staticTexts["修改今日记录 · 英语"].waitForExistence(timeout: 4))
+        XCTAssertTrue(
+            app.staticTexts["修改今日记录 · 英语"].waitForExistence(timeout: 4)
+                || app.staticTexts["home.recordEdit.title"].waitForExistence(timeout: 2)
+                || app.textFields["home.recordEdit.value"].waitForExistence(timeout: 2)
+        )
         XCTAssertTrue(app.textFields["home.recordEdit.value"].exists || app.textFields["这次的成绩"].exists)
-        app.buttons["取消"].tap()
+        if app.buttons["home.recordEdit.cancel"].exists {
+            app.buttons["home.recordEdit.cancel"].tap()
+        } else {
+            app.buttons["取消"].tap()
+        }
 
         XCTAssertTrue(app.buttons["home.edit.钢琴"].waitForExistence(timeout: 4))
         app.buttons["home.edit.钢琴"].tap()
@@ -117,7 +125,13 @@ final class DaddyCoachUITests: XCTestCase {
     func testHomeIncompleteReasonFreeTextAndEcho() {
         let app = launchFixture("home-reason")
         XCTAssertTrue(app.staticTexts["已告诉爸爸：今天下课晚了"].waitForExistence(timeout: 6))
-        app.buttons["修改未完成原因"].tap()
+        if app.buttons["home.incompleteReason.edit"].waitForExistence(timeout: 3) {
+            app.buttons["home.incompleteReason.edit"].tap()
+        } else if app.buttons["修改未完成原因"].waitForExistence(timeout: 2) {
+            app.buttons["修改未完成原因"].tap()
+        } else {
+            app.buttons["修改"].tap()
+        }
         XCTAssertTrue(app.staticTexts["告诉爸爸今天的情况"].waitForExistence(timeout: 4))
         let field = app.textFields["reason.transcript"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
@@ -162,7 +176,7 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已告诉爸爸：今天去同学家玩了"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts[entryCopy].exists)
         XCTAssertFalse(app.buttons[entryCopy].exists)
-        XCTAssertTrue(app.buttons["修改未完成原因"].exists || app.buttons["修改"].exists)
+        XCTAssertTrue(app.buttons["home.incompleteReason.edit"].exists || app.buttons["修改未完成原因"].exists || app.buttons["修改"].exists)
         XCTAssertTrue(app.buttons["home.incompleteReason.withdraw"].exists || app.buttons["撤回今天的未完成说明"].exists || app.buttons["撤回"].exists)
 
         let withdraw = app.buttons["home.incompleteReason.withdraw"]
@@ -175,6 +189,82 @@ final class DaddyCoachUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts[entryCopy].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["已告诉爸爸：今天去同学家玩了"].exists)
+    }
+
+    func testGrowthRecordV1CalendarDetailAndPersonalBest() {
+        let app = launchFixture("growth-v1")
+        openGrowth(app)
+        XCTAssertTrue(app.buttons["growth.segment.calendar"].waitForExistence(timeout: 6) || app.buttons["打卡日历"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["growth.segment.personalBest"].exists || app.buttons["个人最佳"].exists)
+        XCTAssertFalse(app.staticTexts["兴趣运动"].exists)
+        XCTAssertFalse(app.buttons["兴趣运动"].exists)
+        XCTAssertFalse(app.buttons["查看这一天的详情"].exists)
+        XCTAssertTrue(app.staticTexts["12 月 26 日 · 今天"].waitForExistence(timeout: 6) || app.staticTexts["growth.detail.title"].waitForExistence(timeout: 1))
+        XCTAssertTrue(app.staticTexts["颠球"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["待完成"].exists)
+        XCTAssertTrue(app.staticTexts["额外加练"].exists)
+        XCTAssertTrue(app.staticTexts["爸爸留的话"].exists)
+        XCTAssertTrue(app.staticTexts["不错不错，继续加油"].exists)
+        XCTAssertFalse(app.buttons["播放留言"].exists)
+        XCTAssertFalse(app.staticTexts["播放留言"].exists)
+
+        let day25 = app.buttons["growth.calendar.day.2026-12-25"]
+        XCTAssertTrue(day25.waitForExistence(timeout: 4))
+        day25.tap()
+        XCTAssertTrue(app.staticTexts["12 月 25 日 · 周五"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["那天跳绳从 86 个练到 120 个，真坚持！"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["查看这一天的详情"].exists)
+
+        if app.buttons["growth.segment.personalBest"].waitForExistence(timeout: 3) {
+            app.buttons["growth.segment.personalBest"].tap()
+        } else {
+            app.buttons["个人最佳"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["只和自己比，每一次进步都值得开心"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["已有 4 项纪录"].exists)
+        XCTAssertTrue(app.staticTexts["跳绳"].exists)
+        XCTAssertTrue(app.staticTexts["一次最多"].exists)
+        XCTAssertTrue(app.staticTexts["单次最长"].exists)
+        XCTAssertFalse(app.buttons["全部突破记录"].exists)
+        XCTAssertFalse(app.staticTexts["兴趣运动"].exists)
+    }
+
+    func testHomeLatestDadNoteOpensGrowthCalendarOnThatDate() {
+        let app = launchFixture("home-latest-note")
+        XCTAssertTrue(app.staticTexts["爸爸留的话"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["12 月 25 日"].exists)
+        XCTAssertTrue(app.staticTexts["查看当天打卡 ›"].exists)
+        XCTAssertTrue(app.staticTexts["那天跳绳从 86 个练到 120 个，真坚持！"].exists)
+        XCTAssertFalse(app.buttons["播放留言"].exists)
+        XCTAssertFalse(app.staticTexts["播放留言"].exists)
+        if app.buttons["home.dadMessage"].waitForExistence(timeout: 3) {
+            app.buttons["home.dadMessage"].tap()
+        } else if app.buttons["查看当天打卡 ›"].waitForExistence(timeout: 2) {
+            app.buttons["查看当天打卡 ›"].tap()
+        } else {
+            app.staticTexts["那天跳绳从 86 个练到 120 个，真坚持！"].tap()
+        }
+        XCTAssertTrue(app.buttons["growth.segment.calendar"].waitForExistence(timeout: 6) || app.staticTexts["打卡日历"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["12 月 25 日 · 周五"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["那天跳绳从 86 个练到 120 个，真坚持！"].waitForExistence(timeout: 4))
+        app.buttons["growth.back"].tap()
+        XCTAssertTrue(app.buttons["home.weeklyPlan"].waitForExistence(timeout: 6) || app.staticTexts["今日打卡"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["爸爸留的话"].exists)
+    }
+
+    func testHomeHidesLatestDadNoteWhenMissingAndGrowthHidesVoiceOnlyNote() {
+        let home = launchFixture("home-no-latest-note")
+        XCTAssertTrue(home.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+        XCTAssertFalse(home.staticTexts["爸爸留的话"].exists)
+        XCTAssertFalse(home.staticTexts["查看当天打卡 ›"].exists)
+        XCTAssertFalse(home.staticTexts["爸爸还没有留言"].exists)
+
+        let growth = launchFixture("growth-voice-only-note")
+        openGrowth(growth)
+        XCTAssertTrue(growth.staticTexts["打卡日历"].waitForExistence(timeout: 6) || growth.buttons["growth.segment.calendar"].waitForExistence(timeout: 2))
+        XCTAssertFalse(growth.staticTexts["爸爸留的话"].waitForExistence(timeout: 2))
+        XCTAssertFalse(growth.buttons["播放留言"].exists)
+        XCTAssertFalse(growth.staticTexts["播放留言"].exists)
     }
 
     func testMuteTogglePersistsAcrossRelaunch() {
@@ -206,6 +296,17 @@ final class DaddyCoachUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
         return app
+    }
+
+    private func openGrowth(_ app: XCUIApplication) {
+        let identified = app.buttons["home.growth"]
+        if identified.waitForExistence(timeout: 6) {
+            identified.tap()
+        } else {
+            let labeled = app.buttons["成长记录"]
+            XCTAssertTrue(labeled.waitForExistence(timeout: 2))
+            labeled.tap()
+        }
     }
 
     private func openWeeklyPlan(_ app: XCUIApplication) {

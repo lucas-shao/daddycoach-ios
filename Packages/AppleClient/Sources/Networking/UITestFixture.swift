@@ -9,6 +9,7 @@ public enum UITestFixture {
     static let readingId = "01READNG000000000000000001"
     static let ropeId = "01ROPE00000000000000000001"
     static let danceId = "01DANCE0000000000000000001"
+    static let jugglingId = "01JUGGLING00000000000000001"
 
     @MainActor
     public static func makeSession(scenario: String) -> AppSession {
@@ -45,7 +46,10 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
 
     init(scenario: String) {
         self.scenario = scenario
-        if scenario == UITestLaunchPolicy.homeV6 || scenario == UITestLaunchPolicy.homeEdit {
+        if scenario == UITestLaunchPolicy.homeV6
+            || scenario == UITestLaunchPolicy.homeEdit
+            || scenario == UITestLaunchPolicy.homeLatestNote
+            || scenario == UITestLaunchPolicy.growthV1 {
             records = [
                 recordDict(id: "r-en", type: UITestFixture.englishId, name: "英语", value: 20, unit: "分钟", at: "2026-12-26T18:10:00+08:00", source: "plan", breakthrough: false),
                 recordDict(id: "r-pn", type: UITestFixture.pianoId, name: "钢琴", value: 25, unit: "分钟", at: "2026-12-26T18:20:00+08:00", source: "plan", breakthrough: false),
@@ -83,16 +87,16 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             return wrap(bootstrapJSON)
         }
         if path.contains("/home") {
-            return wrap(homeJSON)
+            return wrap(homeJSON(for: request))
         }
         if path.contains("/activity-types") {
-            return wrap(#"{"items":[\#(typeJSON(id: UITestFixture.pianoId, code: "piano", name: "钢琴", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.englishId, code: "english_daily", name: "英语", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.readingId, code: "reading", name: "阅读", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.ropeId, code: "rope", name: "跳绳", metric: "count", unit: "个")),\#(typeJSON(id: UITestFixture.danceId, code: "dance", name: "舞蹈", metric: "minutes", unit: "分钟"))],"nextCursor":null}"#)
+            return wrap(#"{"items":[\#(typeJSON(id: UITestFixture.pianoId, code: "piano", name: "钢琴", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.englishId, code: "english_daily", name: "英语", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.readingId, code: "reading", name: "阅读", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.ropeId, code: "rope", name: "跳绳", metric: "count", unit: "个")),\#(typeJSON(id: UITestFixture.danceId, code: "dance", name: "舞蹈", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.jugglingId, code: "juggling", name: "颠球", metric: "count", unit: "个"))],"nextCursor":null}"#)
         }
         if path.contains("/check-ins") && !path.contains("/check-ins/") {
             return wrap(checkInMonthJSON)
         }
         if path.contains("/personal-bests") {
-            return wrap(#"{"items":[],"nextCursor":null}"#)
+            return wrap(personalBestJSON)
         }
         if path.contains("/weekly-plans/") && path.contains("/copy-preview") {
             return wrap(copyPreviewJSON(weekStart: weekStart(from: path)))
@@ -139,8 +143,11 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             reasonTag = nil
             return wrap("{}")
         }
+        if path.contains("/dad-notes/") {
+            return wrap(dadNoteEnvelopeJSON(path: path))
+        }
         if path.contains("/check-ins/") {
-            return wrap(checkInDetailJSON)
+            return wrap(checkInDetailJSON(path: path))
         }
         return wrap("{}")
     }
@@ -167,13 +174,29 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         """
     }
 
+    private func homeJSON(for request: HTTPRequest) -> String {
+        if let date = request.query["date"], date != "2026-12-26" {
+            return historicalHomeJSON(date: date)
+        }
+        return homeJSON
+    }
+
     private var homeJSON: String {
-        if scenario == UITestLaunchPolicy.homeV6 || scenario == UITestLaunchPolicy.homeEdit {
+        if scenario == UITestLaunchPolicy.homeV6
+            || scenario == UITestLaunchPolicy.homeEdit
+            || scenario == UITestLaunchPolicy.homeLatestNote
+            || scenario == UITestLaunchPolicy.growthV1 {
             let englishStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.englishId }) ? "completed" : "pending"
             let readingStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.readingId }) ? "completed" : "pending"
             let completed = [englishStatus, readingStatus, "completed", "completed"].filter { $0 == "completed" }.count
+            let latest = latestDadTextNoteJSON
             return """
-            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"version":1},"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"\(englishStatus)","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"\(readingStatus)","explained":false,"completedLater":false},{"planItemId":"p-pn","activityTypeId":"\(UITestFixture.pianoId)","code":"piano","name":"钢琴","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rp","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"partial","plannedCount":4,"completedCount":\(completed),"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
+            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"savedAt":"2026-12-25T21:10:00+08:00","version":1},"latestDadTextNote":\(latest),"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"\(englishStatus)","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"\(readingStatus)","explained":false,"completedLater":false},{"planItemId":"p-pn","activityTypeId":"\(UITestFixture.pianoId)","code":"piano","name":"钢琴","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rp","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"partial","plannedCount":4,"completedCount":\(completed),"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
+            """
+        }
+        if scenario == UITestLaunchPolicy.homeNoLatestNote || scenario == UITestLaunchPolicy.growthVoiceOnlyNote {
+            return """
+            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":null,"latestDadTextNote":null,"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"pending","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"pending","plannedCount":2,"completedCount":0,"checkedInAt":null,"streakDays":1,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
             """
         }
         if scenario == UITestLaunchPolicy.homeReason {
@@ -200,7 +223,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
 
     private var checkInMonthJSON: String {
         """
-        {"month":"2026-12","streakDays":5,"monthCompletedDays":5,"days":[{"businessDate":"2026-12-22","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-23","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-24","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-25","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-26","status":"partial","plannedCount":4,"completedCount":3}]}
+        {"month":"2026-12","streakDays":1,"monthCompletedDays":1,"days":[{"businessDate":"2026-12-21","status":"rest","plannedCount":0,"completedCount":0},{"businessDate":"2026-12-25","status":"completed","plannedCount":1,"completedCount":1},{"businessDate":"2026-12-26","status":"partial","plannedCount":2,"completedCount":1}]}
         """
     }
 
@@ -254,6 +277,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         case UITestFixture.pianoId: return ("piano", "钢琴")
         case UITestFixture.ropeId: return ("rope", "跳绳")
         case UITestFixture.danceId: return ("dance", "舞蹈")
+        case UITestFixture.jugglingId: return ("juggling", "颠球")
         default: return ("custom", "项目")
         }
     }
@@ -331,9 +355,72 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         """
     }
 
+    private var latestDadTextNoteJSON: String {
+        if scenario == UITestLaunchPolicy.growthV1 || scenario == UITestLaunchPolicy.homeLatestNote {
+            return #"{"id":"n-25","targetDate":"2026-12-25","contentType":"TEXT","content":"那天跳绳从 86 个练到 120 个，真坚持！","hasAudio":false,"audioMediaId":null,"durationSec":null,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"savedAt":"2026-12-25T21:10:00+08:00","version":1}"#
+        }
+        return #"{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"savedAt":"2026-12-25T21:10:00+08:00","version":1}"#
+    }
+
+    private func historicalHomeJSON(date: String) -> String {
+        """
+        {"businessDate":"\(date)","greeting":{"date":"\(date)","greetingText":"每一次坚持都值得开心","quoteText":"慢慢来","quoteAuthor":"爸爸","funnyTwist":"先喝口水","source":"FALLBACK_BANK"},"dadNote":null,"latestDadTextNote":null,"plan":{"state":"planned","items":[],"mandatory":[],"optional":[]},"checkIn":{"status":"completed","plannedCount":2,"completedCount":2,"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
+        """
+    }
+
+    private var personalBestJSON: String {
+        if scenario == UITestLaunchPolicy.growthV1 || scenario == UITestLaunchPolicy.homeLatestNote {
+            return """
+            {"items":[
+              {"activityTypeId":"\(UITestFixture.ropeId)","name":"跳绳","unit":"个","bestValue":120,"achievedAt":"2026-12-25T18:52:00+08:00","recordId":"pb-rp","recentEvents":[]},
+              {"activityTypeId":"\(UITestFixture.jugglingId)","name":"颠球","unit":"个","bestValue":12,"achievedAt":"2026-12-26T18:10:00+08:00","recordId":"pb-jg","recentEvents":[]},
+              {"activityTypeId":"\(UITestFixture.pianoId)","name":"钢琴","unit":"分钟","bestValue":20,"achievedAt":"2026-12-26T18:20:00+08:00","recordId":"pb-pn","recentEvents":[]},
+              {"activityTypeId":"\(UITestFixture.danceId)","name":"舞蹈","unit":"分钟","bestValue":50,"achievedAt":"2026-12-26T19:00:00+08:00","recordId":"pb-dn","recentEvents":[]}
+            ],"nextCursor":null}
+            """
+        }
+        return #"{"items":[],"nextCursor":null}"#
+    }
+
+    private func dadNoteEnvelopeJSON(path: String) -> String {
+        let date = path.split(separator: "/").last.map(String.init) ?? ""
+        if date == "2026-12-25" {
+            return #"{"note":\#(latestDadTextNoteJSON),"serverBusinessDate":"2026-12-26"}"#
+        }
+        if date == "2026-12-26", scenario == UITestLaunchPolicy.growthV1 {
+            return #"{"note":{"id":"n-26","targetDate":"2026-12-26","contentType":"TEXT","content":"不错不错，继续加油","hasAudio":false,"savedAt":"2026-12-26T22:40:00+08:00","version":1},"serverBusinessDate":"2026-12-26"}"#
+        }
+        if date == "2026-12-26", scenario == UITestLaunchPolicy.growthVoiceOnlyNote {
+            return #"{"note":{"id":"n-voice","targetDate":"2026-12-26","contentType":"VOICE","content":null,"hasAudio":true,"audioMediaId":"m-voice","durationSec":6,"version":1},"serverBusinessDate":"2026-12-26"}"#
+        }
+        return #"{"note":null,"serverBusinessDate":"2026-12-26"}"#
+    }
+
+    private func checkInDetailJSON(path: String) -> String {
+        let date = path.split(separator: "/").last.map(String.init) ?? "2026-12-26"
+        if scenario == UITestLaunchPolicy.growthV1 || scenario == UITestLaunchPolicy.homeLatestNote {
+            if date == "2026-12-25" {
+                return """
+                {"businessDate":"2026-12-25","checkIn":{"status":"completed","plannedCount":1,"completedCount":1,"streakDays":5},"items":[{"planItemId":"p-rp-25","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","result":{"value":120,"unit":"个"}}],"mandatory":[],"optional":[],"activities":[{"id":"r-rp-25","activityTypeId":"\(UITestFixture.ropeId)","name":"跳绳","value":120,"unit":"个","completedAt":"2026-12-25T18:52:00+08:00","businessDate":"2026-12-25","source":"plan","isBreakthrough":true,"version":1}],"dadNote":{"id":"n-25","targetDate":"2026-12-25","contentType":"TEXT","content":"那天跳绳从 86 个练到 120 个，真坚持！","hasAudio":false,"savedAt":"2026-12-25T21:10:00+08:00","version":1}}
+                """
+            }
+            if date == "2026-12-26" {
+                return """
+                {"businessDate":"2026-12-26","checkIn":{"status":"partial","plannedCount":2,"completedCount":1,"streakDays":1},"items":[{"planItemId":"p-jg","activityTypeId":"\(UITestFixture.jugglingId)","code":"juggling","name":"颠球","status":"completed","result":{"value":12,"unit":"个"}},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending"}],"mandatory":[],"optional":[],"activities":[{"id":"r-jg","activityTypeId":"\(UITestFixture.jugglingId)","name":"颠球","value":12,"unit":"个","completedAt":"2026-12-26T18:10:00+08:00","businessDate":"2026-12-26","source":"plan","isBreakthrough":false,"version":1},{"id":"r-pn-1","activityTypeId":"\(UITestFixture.pianoId)","name":"钢琴","value":20,"unit":"分钟","completedAt":"2026-12-26T18:20:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1},{"id":"r-pn-2","activityTypeId":"\(UITestFixture.pianoId)","name":"钢琴","value":20,"unit":"分钟","completedAt":"2026-12-26T19:10:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1},{"id":"r-dn","activityTypeId":"\(UITestFixture.danceId)","name":"舞蹈","value":50,"unit":"分钟","completedAt":"2026-12-26T19:20:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1},{"id":"r-rp","activityTypeId":"\(UITestFixture.ropeId)","name":"跳绳","value":20,"unit":"个","completedAt":"2026-12-26T19:30:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1}],"dadNote":{"id":"n-26","targetDate":"2026-12-26","contentType":"TEXT","content":"不错不错，继续加油","hasAudio":false,"savedAt":"2026-12-26T22:40:00+08:00","version":1}}
+                """
+            }
+        }
+        if scenario == UITestLaunchPolicy.growthVoiceOnlyNote, date == "2026-12-26" {
+            return """
+            {"businessDate":"2026-12-26","checkIn":{"status":"pending","plannedCount":2,"completedCount":0},"items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"pending"},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending"}],"mandatory":[],"optional":[],"activities":[],"dadNote":{"id":"n-voice","targetDate":"2026-12-26","contentType":"VOICE","content":null,"hasAudio":true,"audioMediaId":"m-voice","durationSec":6,"version":1}}
+            """
+        }
+        return """
+        {"businessDate":"\(date)","checkIn":{"status":"pending","plannedCount":2,"completedCount":0},"items":[{"planItemId":"p-en","name":"英语","status":"pending"},{"planItemId":"p-rd","name":"阅读","status":"pending"}],"mandatory":[],"optional":[],"activities":[]}
+        """
+    }
+
     private var checkInDetailJSON: String {
-        """
-        {"businessDate":"2026-12-26","checkIn":{"status":"pending","plannedCount":2,"completedCount":0},"items":[{"planItemId":"p-en","name":"英语","status":"pending"},{"planItemId":"p-rd","name":"阅读","status":"pending"}],"mandatory":[],"optional":[],"activities":[]}
-        """
+        checkInDetailJSON(path: "/check-ins/2026-12-26")
     }
 }

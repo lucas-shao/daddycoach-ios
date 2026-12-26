@@ -60,7 +60,8 @@ public enum HomeV6Policy {
     public static let unplannedAction = "查看我的周计划"
     public static let allCompleteCopy = "今天的小计划都完成啦！"
     public static let generateTodayCard = "生成今日打卡图"
-    public static let dadMessageTitle = "爸爸看完昨天总结想对你说"
+    public static let dadMessageTitle = DadNoteTextPolicy.title
+    public static let dadMessageAction = DadNoteTextPolicy.homeAction
     public static let greetingLabel = "爸爸今天想对你说"
     public static let quoteTitle = "今天的一句话"
     public static let weekTitle = "本周坚持"
@@ -79,9 +80,13 @@ public enum HomeV6Policy {
     }
 
     public static func dadMessageText(_ note: DadNoteDTO?) -> String? {
-        guard let note else { return nil }
-        let content = note.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return content.isEmpty ? nil : content
+        DadNoteTextPolicy.trimmedContent(note)
+    }
+
+    public static func latestDadTextNote(_ home: HomeDTO?) -> DadNoteDTO? {
+        guard let home else { return nil }
+        guard DadNoteTextPolicy.showsOnHome(home.latestDadTextNote, today: home.businessDate) else { return nil }
+        return home.latestDadTextNote
     }
 
     public static func groupedRecords(
