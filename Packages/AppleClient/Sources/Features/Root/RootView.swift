@@ -52,6 +52,9 @@ public struct RootView: View {
                 await session.refreshTodayActivityRecords()
                 session.refreshPlanCompletePrompt()
                 await session.migrateAndDrainOutbox()
+                if UITestLaunchPolicy.scenario() == UITestLaunchPolicy.settingsMute {
+                    session.navigate(.settings)
+                }
             }
         }
         .onChange(of: session.path) { _, _ in
@@ -151,6 +154,8 @@ public struct RootView: View {
         switch route {
         case .incompleteReason(let scope):
             IncompleteReasonView(session: session, scope: scope)
+        case .homeRecordEdit(let recordId):
+            HomeRecordEditSheet(session: session, recordId: recordId)
         case .celebration, .checkInCelebration:
             CelebrationView(session: session)
         case .mathSwitchConfirm:
@@ -181,6 +186,7 @@ extension OverlayRoute: Identifiable {
     public var id: String {
         switch self {
         case .incompleteReason: return "reason"
+        case .homeRecordEdit(let recordId): return "home-edit-\(recordId)"
         case .celebration(let id): return "pb-\(id)"
         case .checkInCelebration: return "checkin"
         case .mathSwitchConfirm: return "switch"

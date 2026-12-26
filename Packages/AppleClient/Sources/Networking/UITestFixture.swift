@@ -8,6 +8,7 @@ public enum UITestFixture {
     static let englishId = "01ENGDDAYY0000000000000001"
     static let readingId = "01READNG000000000000000001"
     static let ropeId = "01ROPE00000000000000000001"
+    static let danceId = "01DANCE0000000000000000001"
 
     @MainActor
     public static func makeSession(scenario: String) -> AppSession {
@@ -34,10 +35,32 @@ public enum UITestFixture {
 final class UITestTransport: HTTPTransport, @unchecked Sendable {
     private let scenario: String
     private var weeklyVersion = 3
+    private var records: [[String: Any]] = []
+    private var reasonId = "reason-ui-1"
+    private var reasonVersion = 1
+    private var reasonTranscript: String?
+    private var reasonTag: String?
+    private var reasonActive = false
     private let lock = NSLock()
 
     init(scenario: String) {
         self.scenario = scenario
+        if scenario == UITestLaunchPolicy.homeV6 || scenario == UITestLaunchPolicy.homeEdit {
+            records = [
+                recordDict(id: "r-en", type: UITestFixture.englishId, name: "英语", value: 20, unit: "分钟", at: "2026-12-26T18:10:00+08:00", source: "plan", breakthrough: false),
+                recordDict(id: "r-pn", type: UITestFixture.pianoId, name: "钢琴", value: 25, unit: "分钟", at: "2026-12-26T18:20:00+08:00", source: "plan", breakthrough: false),
+                recordDict(id: "r-rp", type: UITestFixture.ropeId, name: "跳绳", value: 128, unit: "个", at: "2026-12-26T18:30:00+08:00", source: "plan", breakthrough: true),
+                recordDict(id: "r-dn", type: UITestFixture.danceId, name: "舞蹈", value: 20, unit: "分钟", at: "2026-12-26T19:00:00+08:00", source: "extra", breakthrough: false)
+            ]
+        }
+        if scenario == UITestLaunchPolicy.homeEdit {
+            records.append(recordDict(id: "r-en-2", type: UITestFixture.englishId, name: "英语", value: 15, unit: "分钟", at: "2026-12-26T19:30:00+08:00", source: "plan", breakthrough: false))
+        }
+        if scenario == UITestLaunchPolicy.homeReason {
+            reasonActive = true
+            reasonTranscript = "今天下课晚了"
+            reasonTag = "late_class"
+        }
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
@@ -63,7 +86,13 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             return wrap(homeJSON)
         }
         if path.contains("/activity-types") {
-            return wrap(#"{"items":[\#(typeJSON(id: UITestFixture.pianoId, code: "piano", name: "钢琴", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.englishId, code: "english_daily", name: "英语", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.readingId, code: "reading", name: "阅读", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.ropeId, code: "rope", name: "跳绳", metric: "count", unit: "个"))],"nextCursor":null}"#)
+            return wrap(#"{"items":[\#(typeJSON(id: UITestFixture.pianoId, code: "piano", name: "钢琴", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.englishId, code: "english_daily", name: "英语", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.readingId, code: "reading", name: "阅读", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.ropeId, code: "rope", name: "跳绳", metric: "count", unit: "个")),\#(typeJSON(id: UITestFixture.danceId, code: "dance", name: "舞蹈", metric: "minutes", unit: "分钟"))],"nextCursor":null}"#)
+        }
+        if path.contains("/check-ins") && !path.contains("/check-ins/") {
+            return wrap(checkInMonthJSON)
+        }
+        if path.contains("/personal-bests") {
+            return wrap(#"{"items":[],"nextCursor":null}"#)
         }
         if path.contains("/weekly-plans/") && path.contains("/copy-preview") {
             return wrap(copyPreviewJSON(weekStart: weekStart(from: path)))
@@ -81,8 +110,34 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         if path.contains("/activity-records") && request.method == "POST" {
             return wrap(activityRecordJSON)
         }
+        if path.contains("/activity-records/") && request.method == "PATCH" {
+            return wrap(patchedRecordJSON(path: path, body: request.body))
+        }
+        if path.contains("/activity-records/") && request.method == "DELETE" {
+            deleteRecord(path: path)
+            return wrap("{}")
+        }
         if path.contains("/activity-records") {
-            return wrap(#"{"items":[],"nextCursor":null}"#)
+            return wrap(activityRecordsPageJSON)
+        }
+        if path.contains("/incomplete-reasons") && request.method == "POST" {
+            reasonActive = true
+            reasonVersion = 1
+            applyReasonBody(request.body)
+            return wrap(incompleteReasonResponseJSON)
+        }
+        if path.contains("/incomplete-reasons/") && request.method == "PATCH" {
+            reasonId = "reason-ui-2"
+            reasonVersion = 1
+            reasonActive = true
+            applyReasonBody(request.body)
+            return wrap(incompleteReasonResponseJSON)
+        }
+        if path.contains("/incomplete-reasons/") && request.method == "DELETE" {
+            reasonActive = false
+            reasonTranscript = nil
+            reasonTag = nil
+            return wrap("{}")
         }
         if path.contains("/check-ins/") {
             return wrap(checkInDetailJSON)
@@ -113,8 +168,42 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
     }
 
     private var homeJSON: String {
-        """
+        if scenario == UITestLaunchPolicy.homeV6 || scenario == UITestLaunchPolicy.homeEdit {
+            let englishStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.englishId }) ? "completed" : "pending"
+            let readingStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.readingId }) ? "completed" : "pending"
+            let completed = [englishStatus, readingStatus, "completed", "completed"].filter { $0 == "completed" }.count
+            return """
+            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"version":1},"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"\(englishStatus)","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"\(readingStatus)","explained":false,"completedLater":false},{"planItemId":"p-pn","activityTypeId":"\(UITestFixture.pianoId)","code":"piano","name":"钢琴","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rp","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"partial","plannedCount":4,"completedCount":\(completed),"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
+            """
+        }
+        if scenario == UITestLaunchPolicy.homeReason {
+            let reasons = reasonActive
+                ? #"[{"id":"\#(reasonId)","targetItemIds":["p-en","p-rd"],"status":"active","version":\#(reasonVersion),"transcript":"\#(reasonTranscript ?? "")","reasonTag":"\#(reasonTag ?? "")","hasVoice":false,"durationSec":null,"contentDeleted":false}]"#
+                : "[]"
+            let explained = reasonActive ? "true" : "false"
+            return """
+            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"放学啦","quoteText":"慢慢来","quoteAuthor":"爸爸","funnyTwist":"先喝口水","source":"FALLBACK_BANK"},"dadNote":null,"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"pending","explained":\(explained),"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":\(explained),"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"\(reasonActive ? "explained" : "pending")","plannedCount":2,"completedCount":0,"checkedInAt":null,"streakDays":1,"version":1},"optionalAssignment":null,"incompleteReasons":\(reasons)}
+            """
+        }
+        return """
         {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"放学啦","quoteText":"慢慢来","quoteAuthor":"爸爸","funnyTwist":"先喝口水","source":"FALLBACK_BANK"},"dadNote":null,"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"pending","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":false,"completedLater":false}],"mandatory":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"pending","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":false,"completedLater":false}],"optional":[]},"checkIn":{"status":"pending","plannedCount":2,"completedCount":0,"checkedInAt":null,"streakDays":1,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
+        """
+    }
+
+    private var checkInMonthJSON: String {
+        """
+        {"month":"2026-12","streakDays":5,"monthCompletedDays":5,"days":[{"businessDate":"2026-12-22","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-23","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-24","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-25","status":"completed","plannedCount":2,"completedCount":2},{"businessDate":"2026-12-26","status":"partial","plannedCount":4,"completedCount":3}]}
+        """
+    }
+
+    private var activityRecordsPageJSON: String {
+        let items = records.map(recordJSON).joined(separator: ",")
+        return #"{"items":[\#(items)],"nextCursor":null}"#
+    }
+
+    private var incompleteReasonResponseJSON: String {
+        """
+        {"reason":{"id":"\(reasonId)","targetType":"all_remaining","targetItemIds":["p-en","p-rd"],"status":"active","version":\(reasonVersion)},"checkIn":{"status":"explained","plannedCount":2,"completedCount":0,"streakDays":1,"version":2},"successMessage":"谢谢你告诉爸爸，今天辛苦啦，先休息一下吧"}
         """
     }
 
@@ -156,8 +245,63 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         case UITestFixture.readingId: return ("reading", "阅读")
         case UITestFixture.pianoId: return ("piano", "钢琴")
         case UITestFixture.ropeId: return ("rope", "跳绳")
+        case UITestFixture.danceId: return ("dance", "舞蹈")
         default: return ("custom", "项目")
         }
+    }
+
+    private func recordDict(id: String, type: String, name: String, value: Int, unit: String, at: String, source: String, breakthrough: Bool) -> [String: Any] {
+        [
+            "id": id,
+            "activityTypeId": type,
+            "name": name,
+            "value": value,
+            "unit": unit,
+            "completedAt": at,
+            "businessDate": "2026-12-26",
+            "source": source,
+            "isBreakthrough": breakthrough,
+            "version": 1
+        ]
+    }
+
+    private func recordJSON(_ item: [String: Any]) -> String {
+        let data = try? JSONSerialization.data(withJSONObject: item)
+        return String(data: data ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
+    }
+
+    private func patchedRecordJSON(path: String, body: Data?) -> String {
+        let id = path.split(separator: "/").last.map(String.init) ?? ""
+        var value: Int?
+        if let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+            value = json["value"] as? Int
+        }
+        lock.lock()
+        if let index = records.firstIndex(where: { ($0["id"] as? String) == id }) {
+            if let value { records[index]["value"] = value }
+            records[index]["version"] = ((records[index]["version"] as? Int) ?? 1) + 1
+            records[index]["isBreakthrough"] = false
+            let item = records[index]
+            lock.unlock()
+            return """
+            {"record":\(recordJSON(item)),"personalBest":null,"pbOutcome":"normal","breakthroughEvent":null,"checkIn":{"status":"partial","plannedCount":4,"completedCount":3,"streakDays":5,"version":2},"affectedTasks":null,"celebration":null}
+            """
+        }
+        lock.unlock()
+        return activityRecordJSON
+    }
+
+    private func deleteRecord(path: String) {
+        let id = path.split(separator: "/").last.map(String.init) ?? ""
+        lock.lock()
+        records.removeAll { ($0["id"] as? String) == id }
+        lock.unlock()
+    }
+
+    private func applyReasonBody(_ body: Data?) {
+        guard let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return }
+        reasonTranscript = json["transcript"] as? String
+        reasonTag = json["reasonTag"] as? String
     }
 
     private func copyPreviewJSON(weekStart: String) -> String {

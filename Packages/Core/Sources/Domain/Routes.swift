@@ -49,6 +49,7 @@ public enum IncompleteScope: Hashable, Sendable, Codable {
 
 public enum OverlayRoute: Hashable, Sendable {
     case incompleteReason(IncompleteScope)
+    case homeRecordEdit(recordId: String)
     case celebration(eventId: String)
     case checkInCelebration
     case mathSwitchConfirm

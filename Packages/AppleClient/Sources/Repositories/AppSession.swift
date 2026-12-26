@@ -40,6 +40,15 @@ public final class AppSession {
     public var explainedItemsLabel = ""
     public var explainedReasonId: String?
     public var explainedReasonVersion: Int?
+    public var explainedReasonDisplay = ""
+    public var explainedReasonTranscript = ""
+    public var explainedReasonTag: ReasonTag?
+    public var explainedReasonHasVoice = false
+    public var explainedReasonDurationSec: Double?
+    public var explainedReasonContentDeleted = false
+    public var weekCheckInDays: [CheckInMonthDayDTO] = []
+    public var expandedHomeActivityIds: Set<String> = []
+    public var homeEditOpenedOn: BusinessDate?
     public var mathSwitchPrompt: String?
     public var parentToken: String?
     public var parentTokenExpiresAt: Date?
@@ -293,15 +302,11 @@ public final class AppSession {
                     banner = nil
                 }
                 persistIncompleteReasons(dto.incompleteReasons)
-                if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
-                    explainedSuccessVisible = true
-                    explainedItemsLabel = explainedLabel(from: dto)
-                    explainedReasonId = active.id
-                    explainedReasonVersion = active.version
-                }
+                applyIncompleteReasonEcho(from: home ?? dto)
             }
             await refreshActivityTypes()
             await refreshTodayActivityRecords()
+            await refreshWeekCheckIns()
             await migrateAndDrainOutbox()
             await maybeAutoPlayDailyGreeting()
         } catch APIError.deviceRevoked {
@@ -678,49 +683,49 @@ public final class AppSession {
     }
 
     public func submitIncompleteReason(tag: ReasonTag?, scope: IncompleteScope) async {
-        let date = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
+        let today = BusinessCalendar.businessDate(from: Date())
+        let date = home?.businessDate ?? today
+        guard IncompleteReasonPolicy.canMutateToday(reasonDate: date, today: today) else {
+            banner = HomeV6Policy.dateRolledCopy
+            overlay = nil
+            clearReasonDraft()
+            await refreshHome()
+            return
+        }
         let unfinished = IncompleteReasonPolicy.remainingItems(incompletePlanItemStates)
         let explainedOpen = incompletePlanItemStates.filter {
             $0.status != PlanItemStatus.completed.rawValue && $0.explained
         }
         let ids: [String]
-        let targetType: String
-        switch scope {
-        case .allRemaining:
-            if unfinished.isEmpty, canSubmitIncompleteReasonNow {
-                ids = explainedOpen.map(\.planItemId)
-            } else {
-                ids = unfinished.map(\.planItemId)
-            }
-            targetType = "all_remaining"
-        case .single(let planItemId):
-            ids = [planItemId]
-            targetType = "single"
+        let targetType = "all_remaining"
+        if unfinished.isEmpty, canSubmitIncompleteReasonNow {
+            ids = explainedOpen.map(\.planItemId)
+        } else {
+            ids = (unfinished + explainedOpen).map(\.planItemId)
         }
+        _ = scope
         let tagValue = tag?.rawValue ?? incompleteDraftTag?.rawValue
+        let transcript = IncompleteReasonPolicy.clippedTranscript(incompleteDraftTranscript)
         guard canSubmitIncompleteReasonNow, !ids.isEmpty else {
             banner = IncompleteReasonPolicy.nothingToExplainCopy
             return
-        }
-        if case .single(let planItemId) = scope {
-            let allowed = Set(unfinished.map(\.planItemId) + explainedOpen.map(\.planItemId))
-            guard allowed.contains(planItemId) else {
-                banner = IncompleteReasonPolicy.nothingToExplainCopy
-                return
-            }
         }
         guard IncompleteReasonPolicy.canSubmit(
             voiceMediaId: nil,
             localVoicePath: incompleteVoicePath,
             reasonTag: tagValue,
-            transcript: incompleteDraftTranscript
+            transcript: transcript
         ) else {
-            banner = "说一句，或选一个原因，再告诉爸爸"
+            banner = "写一句、选一个原因，或说一句，再告诉爸爸"
+            return
+        }
+        if IncompleteReasonPolicy.transcriptExceedsLimit(incompleteDraftTranscript) {
+            banner = "最多写 60 个字"
             return
         }
 
         var voiceMediaId: String?
-        if let path = incompleteVoicePath, tagValue == nil {
+        if let path = incompleteVoicePath {
             do {
                 let data = try files.load(relativePath: path)
                 let upload = Endpoints.uploadIncompleteVoice(file: data)
@@ -729,33 +734,47 @@ public final class AppSession {
                     voiceMediaId = dto.mediaId
                 }
             } catch {
+                if explainedReasonId != nil {
+                    banner = IncompleteReasonPolicy.saveFailedCopy
+                    return
+                }
                 let uploadId = UUID().uuidString
                 enqueueMedia(id: uploadId, path: "/incomplete-reasons/voices", relativePath: path)
                 banner = ProductCopy.waitingSync
             }
         }
 
+        let mutation = IncompleteReasonPolicy.mutationKind(existingActiveId: explainedReasonId)
         let body = CreateIncompleteReasonRequest(
             businessDate: date,
             targetType: targetType,
             targetItemIds: ids,
             voiceMediaId: voiceMediaId,
-            transcript: incompleteDraftTranscript.isEmpty ? nil : incompleteDraftTranscript,
+            transcript: transcript.isEmpty ? nil : transcript,
             reasonTag: tagValue,
             planVersion: home?.checkIn.version ?? weeklyPlan?.version ?? 0,
             assignmentVersion: nil,
-            overwriteConfirmed: false
+            overwriteConfirmed: mutation != .create,
+            version: mutation == .create ? nil : explainedReasonVersion
         )
         do {
-            let endpoint = try Endpoints.createIncompleteReason(body)
             let key = UUID().uuidString
-            enqueueJSON(method: "POST", path: "/incomplete-reasons", payload: try JSONBody.encode(body), key: key)
-            let delivery = try await authorizedClient().send(endpoint, idempotencyKey: key)
+            let delivery: Delivery<IncompleteReasonResponse>
+            switch mutation {
+            case .create:
+                let endpoint = try Endpoints.createIncompleteReason(body)
+                enqueueJSON(method: "POST", path: "/incomplete-reasons", payload: try JSONBody.encode(body), key: key)
+                delivery = try await authorizedClient().send(endpoint, idempotencyKey: key)
+            case .patch(let id):
+                let endpoint = try Endpoints.patchIncompleteReason(id: id, body: body)
+                delivery = try await authorizedClient().send(endpoint, idempotencyKey: key)
+            }
             if case .finished(let response) = delivery {
                 overlay = nil
                 explainedSuccessVisible = true
                 explainedReasonId = response.reason.id
                 explainedReasonVersion = response.reason.version
+                try? incompleteReasonStore.clear()
                 try? incompleteReasonStore.save(
                     id: response.reason.id,
                     version: response.reason.version,
@@ -764,17 +783,38 @@ public final class AppSession {
                 )
                 let names = incompletePlanItemStates.filter { ids.contains($0.planItemId) }.map(\.name)
                 explainedItemsLabel = (names.isEmpty ? "已说明原因" : names.joined(separator: "、") + " · 已说明原因")
+                explainedReasonTranscript = transcript
+                explainedReasonTag = tag ?? incompleteDraftTag
+                explainedReasonDisplay = IncompleteReasonPolicy.submittedBannerCopy(
+                    HomeIncompleteReasonDTO(
+                        id: response.reason.id,
+                        targetItemIds: response.reason.targetItemIds,
+                        status: response.reason.status,
+                        version: response.reason.version,
+                        transcript: transcript.isEmpty ? nil : transcript,
+                        reasonTag: tagValue,
+                        hasVoice: voiceMediaId != nil,
+                        durationSec: incompleteVoiceDuration > 0 ? incompleteVoiceDuration : nil
+                    )
+                )
                 banner = IncompleteReasonPolicy.successCopy(serverMessage: response.successMessage)
                 clearReasonDraft()
                 await refreshHome()
             }
         } catch {
-            banner = "说明还没发出去，草稿还在"
+            banner = mutation == .create ? IncompleteReasonPolicy.createFailedCopy : IncompleteReasonPolicy.saveFailedCopy
         }
     }
 
     public func withdrawIncompleteReason() async {
         restoreIncompleteReasonVersion()
+        let today = BusinessCalendar.businessDate(from: Date())
+        let date = home?.businessDate ?? today
+        guard IncompleteReasonPolicy.canMutateToday(reasonDate: date, today: today) else {
+            banner = HomeV6Policy.dateRolledCopy
+            await refreshHome()
+            return
+        }
         guard let id = explainedReasonId, let version = explainedReasonVersion else {
             explainedSuccessVisible = false
             return
@@ -784,11 +824,27 @@ public final class AppSession {
             explainedSuccessVisible = false
             explainedReasonId = nil
             explainedReasonVersion = nil
+            explainedReasonDisplay = ""
+            explainedReasonTranscript = ""
+            explainedReasonTag = nil
+            explainedReasonHasVoice = false
+            explainedReasonDurationSec = nil
+            explainedReasonContentDeleted = false
             try? incompleteReasonStore.clear()
             await refreshHome()
         } catch {
             banner = "撤回没有成功，请稍后再试"
         }
+    }
+
+    public func prepareIncompleteReasonDraftForEdit() {
+        guard !explainedReasonContentDeleted else {
+            incompleteDraftTranscript = ""
+            incompleteDraftTag = nil
+            return
+        }
+        incompleteDraftTranscript = explainedReasonTranscript
+        incompleteDraftTag = explainedReasonTag
     }
 
     public func confirmParent(passphrase: String) async -> Bool {
@@ -1000,10 +1056,7 @@ public final class AppSession {
             }
             home = sanitizedHome(dto)
             persistIncompleteReasons(dto.incompleteReasons)
-            if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
-                explainedReasonId = active.id
-                explainedReasonVersion = active.version
-            }
+            applyIncompleteReasonEcho(from: home ?? dto)
         }
     }
 
@@ -1066,6 +1119,39 @@ public final class AppSession {
         return names.isEmpty ? "已说明原因" : names.joined(separator: "、") + " · 已说明原因"
     }
 
+    func applyIncompleteReasonEcho(from dto: HomeDTO) {
+        let active = dto.incompleteReasons.filter { $0.status == "active" }.map(\.sanitizedForDisplay)
+        guard let reason = active.first else {
+            if dto.plan.resolvedItems.contains(where: { $0.explained && $0.status != "completed" }) {
+                explainedSuccessVisible = true
+            } else {
+                explainedSuccessVisible = false
+                explainedReasonDisplay = ""
+            }
+            return
+        }
+        explainedSuccessVisible = true
+        explainedReasonId = reason.id
+        explainedReasonVersion = reason.version
+        explainedReasonContentDeleted = reason.isContentDeleted
+        explainedReasonTranscript = reason.isContentDeleted ? "" : (reason.transcript ?? "")
+        explainedReasonTag = reason.isContentDeleted ? nil : reason.reasonTag.flatMap(ReasonTag.init(rawValue:))
+        explainedReasonHasVoice = reason.isContentDeleted ? false : (reason.hasVoice ?? false)
+        explainedReasonDurationSec = reason.isContentDeleted ? nil : reason.durationSec
+        explainedReasonDisplay = IncompleteReasonPolicy.submittedBannerCopy(reason)
+        explainedItemsLabel = explainedLabel(from: dto)
+        try? incompleteReasonStore.save(
+            id: reason.id,
+            version: reason.version,
+            targetItemIds: reason.targetItemIds,
+            status: reason.status
+        )
+    }
+
+    public func clearReasonDraftForNewEntry() {
+        clearReasonDraft()
+    }
+
     private func clearReasonDraft() {
         if let path = incompleteVoicePath { files.delete(relativePath: path) }
         incompleteVoicePath = nil
@@ -1095,6 +1181,7 @@ public final class AppSession {
         next.plan.items = visible
         next.plan.mandatory = visible
         next.plan.optional = []
+        next.incompleteReasons = dto.incompleteReasons.map(\.sanitizedForDisplay)
         if !FeatureFlags.learningEnabled {
             next.challenge = nil
             next.resume = nil

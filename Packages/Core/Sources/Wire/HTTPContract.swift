@@ -133,6 +133,7 @@ public enum APIContract {
     }
 
     public static let idempotencyHeader = "Idempotency-Key"
+    public static let clientRequestIdHeader = "X-Client-Request-Id"
     public static let parentVerificationHeader = "X-Parent-Verification"
     public static let requestIdHeader = "X-Request-Id"
     public static let preferHeader = "Prefer"
@@ -196,6 +197,7 @@ public enum RequestFactory {
         if HTTPMethod.isWrite(endpoint.method) {
             if let idempotencyKey, !idempotencyKey.isEmpty {
                 headers[APIContract.idempotencyHeader] = idempotencyKey
+                headers[APIContract.clientRequestIdHeader] = idempotencyKey
             }
         }
         if let parent = endpoint.parentVerificationToken, !parent.isEmpty {

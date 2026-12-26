@@ -84,6 +84,10 @@ required_files=(
   Packages/Core/Sources/Algorithms/ImageGeometry.swift
   Packages/Core/Sources/Algorithms/MathTutorStateMachine.swift
   Packages/Core/Sources/Algorithms/HomeLoopPolicies.swift
+  Packages/Core/Sources/Algorithms/HomeV6Policy.swift
+  Packages/Core/Sources/Algorithms/HomeRecordEditPolicy.swift
+  Packages/Core/Tests/CoreTests/HomeV6AndEditPolicyTests.swift
+  Packages/AppleClient/Sources/Features/Home/HomeRecordEditSheet.swift
   Packages/Core/Sources/Algorithms/TimeAnomalyPolicy.swift
   Packages/Core/Sources/Algorithms/EnglishScorePolicy.swift
   Packages/Core/Sources/Algorithms/WrongBookPolicy.swift

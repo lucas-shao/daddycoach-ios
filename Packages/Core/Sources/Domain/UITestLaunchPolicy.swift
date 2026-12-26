@@ -5,6 +5,10 @@ public enum UITestLaunchPolicy {
     public static let weeklyPlanSave = "weekly-plan-save"
     public static let weeklyPlanSaveFailure = "weekly-plan-save-failure"
     public static let delayedRecordPop = "delayed-record-pop"
+    public static let settingsMute = "settings-mute"
+    public static let homeV6 = "home-v6"
+    public static let homeEdit = "home-edit"
+    public static let homeReason = "home-reason"
 
     public static func scenario(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
         let raw = environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

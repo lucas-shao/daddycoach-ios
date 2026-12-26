@@ -141,16 +141,9 @@ extension AppSession {
             )
             if case .finished(let response) = delivery {
                 persistActivityRecordMutation(response.record)
-                if let event = response.breakthroughEvent,
-                   let snapshot = ShareCardPolicy.breakthroughSnapshot(
-                    from: event,
-                    recordId: response.record.id,
-                    activityTypeId: response.record.activityTypeId,
-                    unit: response.record.unit ?? event.unit
-                   ) {
-                    rememberBreakthrough(snapshot)
-                }
+                await invalidateBreakthroughCache(activityTypeId: response.record.activityTypeId)
                 await refreshHome()
+                await refreshBreakthroughEvents(activityTypeId: response.record.activityTypeId)
                 return (nil, nil)
             }
             return (ActivityRecordMutationErrorPolicy.genericFailure, nil)
@@ -169,7 +162,13 @@ extension AppSession {
                 idempotencyKey: UUID().uuidString
             )
             if case .finished = delivery {
+                let typeId = todayActivityRecords.first(where: { $0.id == id })?.activityTypeId
+                    ?? cachedActivityRecordsByDate.values.flatMap { $0 }.first(where: { $0.id == id })?.activityTypeId
                 persistActivityRecordDeletion(id: id, businessDate: todayActivityRecords.first(where: { $0.id == id })?.businessDate)
+                if let typeId {
+                    await invalidateBreakthroughCache(activityTypeId: typeId)
+                    await refreshBreakthroughEvents(activityTypeId: typeId)
+                }
                 await refreshHome()
                 return nil
             }
