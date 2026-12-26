@@ -178,11 +178,19 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         }
         if scenario == UITestLaunchPolicy.homeReason {
             let reasons = reasonActive
-                ? #"[{"id":"\#(reasonId)","targetItemIds":["p-en","p-rd"],"status":"active","version":\#(reasonVersion),"transcript":"\#(reasonTranscript ?? "")","reasonTag":"\#(reasonTag ?? "")","hasVoice":false,"durationSec":null,"contentDeleted":false}]"#
+                ? #"[{"id":"\#(reasonId)","targetType":"all_remaining","targetItemIds":["p-en","p-rd"],"status":"active","version":\#(reasonVersion),"transcript":"\#(reasonTranscript ?? "")","reasonTag":"\#(reasonTag ?? "")","hasVoice":false,"durationSec":null,"contentDeleted":false}]"#
                 : "[]"
             let explained = reasonActive ? "true" : "false"
             return """
             {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"放学啦","quoteText":"慢慢来","quoteAuthor":"爸爸","funnyTwist":"先喝口水","source":"FALLBACK_BANK"},"dadNote":null,"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"pending","explained":\(explained),"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":\(explained),"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"\(reasonActive ? "explained" : "pending")","plannedCount":2,"completedCount":0,"checkedInAt":null,"streakDays":1,"version":1},"optionalAssignment":null,"incompleteReasons":\(reasons)}
+            """
+        }
+        if scenario == UITestLaunchPolicy.homeReasonSubmit {
+            let reasons = reasonActive
+                ? #"[{"id":"\#(reasonId)","targetType":"all_remaining","targetItemIds":["p-rd"],"status":"active","version":\#(reasonVersion),"transcript":"\#(reasonTranscript ?? "")","reasonTag":"\#(reasonTag ?? "")","hasVoice":false,"durationSec":null,"contentDeleted":false}]"#
+                : "[]"
+            return """
+            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":null,"plan":{"state":"planned","items":[{"planItemId":"p-bl","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"颠球","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"\(reasonActive ? "explained" : "partial")","plannedCount":2,"completedCount":1,"checkedInAt":null,"streakDays":1,"version":1},"optionalAssignment":null,"incompleteReasons":\(reasons)}
             """
         }
         return """
@@ -203,7 +211,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
 
     private var incompleteReasonResponseJSON: String {
         """
-        {"reason":{"id":"\(reasonId)","targetType":"all_remaining","targetItemIds":["p-en","p-rd"],"status":"active","version":\(reasonVersion)},"checkIn":{"status":"explained","plannedCount":2,"completedCount":0,"streakDays":1,"version":2},"successMessage":"谢谢你告诉爸爸，今天辛苦啦，先休息一下吧"}
+        {"reason":{"id":"\(reasonId)","targetType":"all_remaining","targetItemIds":\(scenario == UITestLaunchPolicy.homeReasonSubmit ? "[\"p-rd\"]" : "[\"p-en\",\"p-rd\"]"),"status":"active","version":\(reasonVersion)},"checkIn":{"status":"explained","plannedCount":2,"completedCount":\(scenario == UITestLaunchPolicy.homeReasonSubmit ? 1 : 0),"streakDays":1,"version":2},"successMessage":"谢谢你告诉爸爸，今天辛苦啦，先休息一下吧"}
         """
     }
 

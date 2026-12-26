@@ -167,6 +167,7 @@ public struct HomeOptionalAssignmentDTO: Codable, Sendable {
 
 public struct HomeIncompleteReasonDTO: Codable, Sendable, Hashable {
     public var id: String
+    public var targetType: String?
     public var targetItemIds: [String]
     public var status: String
     public var version: Int
@@ -185,9 +186,11 @@ public struct HomeIncompleteReasonDTO: Codable, Sendable, Hashable {
         reasonTag: String? = nil,
         hasVoice: Bool? = nil,
         durationSec: Double? = nil,
-        contentDeleted: Bool? = nil
+        contentDeleted: Bool? = nil,
+        targetType: String? = nil
     ) {
         self.id = id
+        self.targetType = targetType
         self.targetItemIds = targetItemIds
         self.status = status
         self.version = version
@@ -201,6 +204,7 @@ public struct HomeIncompleteReasonDTO: Codable, Sendable, Hashable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
+        targetType = try container.decodeIfPresent(String.self, forKey: .targetType)
         targetItemIds = try container.decodeIfPresent([String].self, forKey: .targetItemIds) ?? []
         status = try container.decodeIfPresent(String.self, forKey: .status) ?? "active"
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1

@@ -598,7 +598,7 @@ public final class AppSession {
     }
 
     public var incompletePlanItemStates: [IncompletePlanItemState] {
-        (home?.plan.resolvedItems ?? []).map {
+        let items = (home?.plan.resolvedItems ?? []).map {
             IncompletePlanItemState(
                 planItemId: $0.planItemId,
                 name: $0.name,
@@ -606,6 +606,10 @@ public final class AppSession {
                 explained: $0.explained
             )
         }
+        return IncompleteReasonPolicy.applyingReasonCoverage(
+            items: items,
+            reasons: home?.incompleteReasons ?? []
+        )
     }
 
     public var remainingIncompleteCount: Int {
@@ -615,8 +619,8 @@ public final class AppSession {
     public var shouldShowIncompleteReasonEntry: Bool {
         IncompleteReasonPolicy.shouldShowHomeEntry(
             planState: home?.plan.state,
-            mandatory: incompletePlanItemStates,
-            optional: []
+            items: incompletePlanItemStates,
+            reasons: home?.incompleteReasons ?? []
         )
     }
 
@@ -798,6 +802,12 @@ public final class AppSession {
                     )
                 )
                 banner = IncompleteReasonPolicy.successCopy(serverMessage: response.successMessage)
+                applyLocalIncompleteReasonCoverage(
+                    reason: response.reason,
+                    transcript: transcript.isEmpty ? nil : transcript,
+                    reasonTag: tagValue,
+                    hasVoice: voiceMediaId != nil
+                )
                 clearReasonDraft()
                 await refreshHome()
             }
@@ -831,6 +841,7 @@ public final class AppSession {
             explainedReasonDurationSec = nil
             explainedReasonContentDeleted = false
             try? incompleteReasonStore.clear()
+            clearLocalIncompleteReasonCoverage()
             await refreshHome()
         } catch {
             banner = "撤回没有成功，请稍后再试"
@@ -1128,6 +1139,67 @@ public final class AppSession {
         let ids = Set(dto.incompleteReasons.flatMap(\.targetItemIds))
         let names = dto.plan.resolvedItems.filter { ids.contains($0.planItemId) }.map(\.name)
         return names.isEmpty ? "已说明原因" : names.joined(separator: "、") + " · 已说明原因"
+    }
+
+    func applyLocalIncompleteReasonCoverage(
+        reason: IncompleteReasonDTO,
+        transcript: String?,
+        reasonTag: String?,
+        hasVoice: Bool
+    ) {
+        guard var dto = home else { return }
+        let coveredIds = Set(reason.targetItemIds)
+        let coversAllRemaining = reason.targetType == IncompleteTargetType.allRemaining.rawValue
+        func mark(_ items: [HomePlanItemDTO]) -> [HomePlanItemDTO] {
+            items.map { item in
+                var next = item
+                if item.status != PlanItemStatus.completed.rawValue,
+                   coversAllRemaining || coveredIds.contains(item.planItemId) {
+                    next.explained = true
+                }
+                return next
+            }
+        }
+        dto.plan.items = dto.plan.items.map(mark)
+        dto.plan.mandatory = mark(dto.plan.mandatory)
+        dto.plan.optional = mark(dto.plan.optional)
+        dto.incompleteReasons = [
+            HomeIncompleteReasonDTO(
+                id: reason.id,
+                targetItemIds: reason.targetItemIds,
+                status: reason.status,
+                version: reason.version,
+                transcript: transcript,
+                reasonTag: reasonTag,
+                hasVoice: hasVoice,
+                durationSec: incompleteVoiceDuration > 0 ? incompleteVoiceDuration : nil,
+                targetType: reason.targetType
+            )
+        ]
+        home = dto
+        applyIncompleteReasonEcho(from: dto)
+    }
+
+    func clearLocalIncompleteReasonCoverage() {
+        guard var dto = home else { return }
+        func unmark(_ items: [HomePlanItemDTO]) -> [HomePlanItemDTO] {
+            items.map { item in
+                var next = item
+                if item.status != PlanItemStatus.completed.rawValue {
+                    next.explained = false
+                }
+                return next
+            }
+        }
+        dto.plan.items = dto.plan.items.map(unmark)
+        dto.plan.mandatory = unmark(dto.plan.mandatory)
+        dto.plan.optional = unmark(dto.plan.optional)
+        dto.incompleteReasons = dto.incompleteReasons.map { reason in
+            var next = reason
+            next.status = "withdrawn"
+            return next
+        }
+        home = dto
     }
 
     func applyIncompleteReasonEcho(from dto: HomeDTO) {
@@ -1453,16 +1525,19 @@ public final class AppSession {
         }
     }
 
-    func showRecordToast(_ text: String) async {
+    func showRecordToast(_ text: String, durationNanoseconds: UInt64 = 2_000_000_000) async {
         recordToast = text
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        try? await Task.sleep(nanoseconds: durationNanoseconds)
         if recordToast == text {
             recordToast = nil
         }
     }
 
     public func showWeeklyPlanSavedToast() async {
-        await showRecordToast(ProductCopy.weeklyPlanSaved)
+        await showRecordToast(
+            ProductCopy.weeklyPlanSaved,
+            durationNanoseconds: RecordNavigationPolicy.weeklyPlanSavedToastNanoseconds
+        )
     }
 
     public func copyWeeklyPlanPreview(weekStart: BusinessDate) async -> CopyPreviewDTO? {

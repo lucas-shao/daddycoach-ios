@@ -9,6 +9,7 @@ public enum UITestLaunchPolicy {
     public static let homeV6 = "home-v6"
     public static let homeEdit = "home-edit"
     public static let homeReason = "home-reason"
+    public static let homeReasonSubmit = "home-reason-submit"
 
     public static func scenario(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
         let raw = environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

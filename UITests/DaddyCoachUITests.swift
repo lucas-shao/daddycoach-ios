@@ -136,6 +136,47 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.incompleteReason"].waitForExistence(timeout: 3) || app.staticTexts["写一句 ›"].exists)
     }
 
+    func testHomeIncompleteReasonSubmitHidesEntryAndWithdrawRestoresIt() {
+        let app = launchFixture("home-reason-submit")
+        let entryCopy = "今天没来得及完成？写句原因告诉爸爸"
+        XCTAssertTrue(app.staticTexts[entryCopy].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["已告诉爸爸：今天去同学家玩了"].exists)
+
+        let entryButton = app.buttons[entryCopy]
+        XCTAssertTrue(entryButton.waitForExistence(timeout: 3) || app.staticTexts[entryCopy].exists)
+        if entryButton.exists {
+            entryButton.tap()
+        } else {
+            app.staticTexts[entryCopy].tap()
+        }
+        XCTAssertTrue(app.staticTexts["告诉爸爸今天的情况"].waitForExistence(timeout: 4))
+        let chip = app.buttons["今天去同学家玩了"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 3))
+        chip.tap()
+        app.buttons["告诉爸爸"].tap()
+
+        XCTAssertTrue(
+            app.staticTexts["谢谢你告诉爸爸，今天辛苦啦，先休息一下吧"].waitForExistence(timeout: 5)
+                || app.staticTexts["已告诉爸爸：今天去同学家玩了"].waitForExistence(timeout: 5)
+        )
+        XCTAssertTrue(app.staticTexts["已告诉爸爸：今天去同学家玩了"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts[entryCopy].exists)
+        XCTAssertFalse(app.buttons[entryCopy].exists)
+        XCTAssertTrue(app.buttons["修改未完成原因"].exists || app.buttons["修改"].exists)
+        XCTAssertTrue(app.buttons["home.incompleteReason.withdraw"].exists || app.buttons["撤回今天的未完成说明"].exists || app.buttons["撤回"].exists)
+
+        let withdraw = app.buttons["home.incompleteReason.withdraw"]
+        if withdraw.exists {
+            withdraw.tap()
+        } else if app.buttons["撤回今天的未完成说明"].exists {
+            app.buttons["撤回今天的未完成说明"].tap()
+        } else {
+            app.buttons["撤回"].tap()
+        }
+        XCTAssertTrue(app.staticTexts[entryCopy].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["已告诉爸爸：今天去同学家玩了"].exists)
+    }
+
     func testMuteTogglePersistsAcrossRelaunch() {
         let app = launchFixture("settings-mute")
         openSoundSettings(app)
