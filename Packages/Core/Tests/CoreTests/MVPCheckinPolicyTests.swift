@@ -65,6 +65,8 @@ final class MVPCheckinPolicyTests: XCTestCase {
         XCTAssertEqual(RecordPresentationPolicy.pickerSubtitle(code: "rope", metricType: "count", unit: "个"), "记连续跳了多少个")
         XCTAssertEqual(RecordPresentationPolicy.pickerSubtitle(code: "juggling", metricType: "count", unit: "个"), "记连续颠了多少个")
         XCTAssertEqual(RecordPresentationPolicy.pickerSubtitle(code: "piano", metricType: "minutes", unit: "分钟"), "记练习了多少分钟")
+        XCTAssertEqual(RecordPresentationPolicy.pickerSubtitle(code: "english_daily", metricType: "minutes", unit: "分钟"), "记今天学了多少分钟")
+        XCTAssertEqual(RecordPresentationPolicy.pickerSubtitle(code: "reading", metricType: "minutes", unit: "分钟"), "记今天读了多少分钟")
         XCTAssertEqual(RecordPresentationPolicy.pickerSubtitle(code: "custom", metricType: "count", unit: "次"), "记连续做了多少次")
         XCTAssertEqual(RecordPresentationPolicy.pickerSubtitle(code: "custom", metricType: "completion", unit: nil), "完成后点一下确认")
         XCTAssertEqual(RecordPresentationPolicy.emptyTodayCopy, "今天还没记录，挑一项开始吧")

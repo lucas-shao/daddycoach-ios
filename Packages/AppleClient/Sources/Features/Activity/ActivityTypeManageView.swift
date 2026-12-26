@@ -80,9 +80,7 @@ public struct ActivityTypeManageView: View {
     private func typeRow(_ type: ActivityTypeDTO) -> some View {
         DCCard {
             HStack(spacing: 16) {
-                Image(systemName: ActivityIcon.systemName(code: type.code, iconKey: type.iconKey))
-                    .font(.system(size: 28))
-                    .foregroundStyle(DesignTokens.ColorToken.dad)
+                ActivityGlyph(code: type.code, iconKey: type.iconKey, symbolSize: 28)
                     .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {

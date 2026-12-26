@@ -253,7 +253,11 @@ public struct GrowthDailyDetailView: View {
 
     private func visibleActivities(_ items: [CheckInActivityDTO]) -> [CheckInActivityDTO] {
         guard !FeatureFlags.learningEnabled else { return items }
+        let catalog = session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
         return items.filter { item in
+            if let typeId = item.activityTypeId, let type = catalog.first(where: { $0.id == typeId || $0.code == typeId }) {
+                return !ActivityVisibilityPolicy.isLearningType(type)
+            }
             let name = item.name ?? catalogName(item.activityTypeId)
             return !ActivityVisibilityPolicy.isLearningPlanItem(code: "", name: name)
         }

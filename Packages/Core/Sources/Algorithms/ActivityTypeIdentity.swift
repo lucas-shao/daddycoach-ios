@@ -3,7 +3,9 @@ import Wire
 
 /// 活动项目 ID 必须是服务端 ULID。预设 code 只能用于展示和本地查找，不能写入提交。
 public enum ActivityTypeIdentity {
-    public static let presetCodes: Set<String> = ["piano", "dance", "rope", "juggling", "math", "english"]
+    public static let presetCodes: Set<String> = [
+        "piano", "dance", "rope", "juggling", "math", "english", "english_daily", "reading"
+    ]
     public static let missingServerIdMessage = "项目信息还没准备好，请稍后再记"
     private static let crockford = CharacterSet(charactersIn: "0123456789ABCDEFGHJKMNPQRSTVWXYZ")
 
@@ -53,6 +55,10 @@ public enum ActivityTypeIdentity {
         if !cachedPresets.isEmpty {
             var merged = cachedCatalog.filter { isServerAssignedId($0.id) }
             for preset in displayOnlyPresets() where !merged.contains(where: { $0.code == preset.code }) {
+                let nameTaken = merged.contains {
+                    $0.isActive && $0.name.compare(preset.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+                }
+                if nameTaken { continue }
                 merged.append(preset)
             }
             return merged
@@ -69,7 +75,9 @@ public enum ActivityTypeIdentity {
             ActivityTypeDTO(id: "", code: "piano", name: "钢琴", category: "interest", iconKey: "piano", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1),
             ActivityTypeDTO(id: "", code: "dance", name: "舞蹈", category: "interest", iconKey: "dance", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1),
             ActivityTypeDTO(id: "", code: "rope", name: "跳绳", category: "sport", iconKey: "rope", metricType: "count", unit: "个", pbEnabled: true, softLimit: 1000, hardLimit: 99999, isPreset: true, isActive: true, version: 1),
-            ActivityTypeDTO(id: "", code: "juggling", name: "颠球", category: "sport", iconKey: "soccer", metricType: "count", unit: "个", pbEnabled: true, softLimit: 500, hardLimit: 99999, isPreset: true, isActive: true, version: 1)
+            ActivityTypeDTO(id: "", code: "juggling", name: "颠球", category: "sport", iconKey: "soccer", metricType: "count", unit: "个", pbEnabled: true, softLimit: 500, hardLimit: 99999, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "", code: "english_daily", name: "英语", category: "interest", iconKey: "english_daily", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "", code: "reading", name: "阅读", category: "interest", iconKey: "reading", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1)
         ]
     }
 }

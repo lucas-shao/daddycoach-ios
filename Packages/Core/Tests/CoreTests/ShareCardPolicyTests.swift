@@ -488,6 +488,123 @@ final class ShareCardPolicyTests: XCTestCase {
         XCTAssertEqual(ShareCardPolicy.illustration(code: "juggling", iconKey: "soccer", hero: true), .juggling)
     }
 
+    func testEnglishDailyAndReadingShareCardsStayPublicWhileLearningStaysBlocked() {
+        XCTAssertTrue(ShareCardPolicy.allowedPresetCodes.contains("english_daily"))
+        XCTAssertTrue(ShareCardPolicy.allowedPresetCodes.contains("reading"))
+        XCTAssertTrue(ShareCardPolicy.allowedIconKeys.contains("english_daily"))
+        XCTAssertTrue(ShareCardPolicy.allowedIconKeys.contains("reading"))
+        XCTAssertEqual(ShareCardPolicy.illustration(code: "english_daily", iconKey: "english_daily", hero: true), .englishDaily)
+        XCTAssertEqual(ShareCardPolicy.illustration(code: "reading", iconKey: "reading", hero: false), .reading)
+        XCTAssertEqual(ShareCardPolicy.illustration(code: "custom", iconKey: "unknown-remote", hero: false), .star)
+        XCTAssertTrue(ShareCardPolicy.isPublicNameSafe("英语"))
+        XCTAssertTrue(ShareCardPolicy.isPublicNameSafe("阅读"))
+        XCTAssertFalse(ShareCardPolicy.isPublicNameSafe("英文"))
+        XCTAssertFalse(ShareCardPolicy.isPublicNameSafe("数学"))
+        XCTAssertFalse(ShareCardPolicy.isPublicNameSafe("英语跟读"))
+
+        var context = sampleContext()
+        context.catalog.append(contentsOf: [
+            ShareCardCatalogType(id: "english-daily", code: "english_daily", name: "英语", category: "interest", iconKey: "english_daily", metricType: "minutes", unit: "分钟", pbEnabled: true, isPreset: true, isActive: true),
+            ShareCardCatalogType(id: "reading", code: "reading", name: "阅读", category: "interest", iconKey: "reading", metricType: "minutes", unit: "分钟", pbEnabled: true, isPreset: true, isActive: true),
+            ShareCardCatalogType(id: "english", code: "english", name: "英文", category: "learning", iconKey: "book", metricType: "learning", unit: nil, pbEnabled: false, isPreset: true, isActive: true)
+        ])
+        context.records = [
+            ShareCardRecordSnapshot(
+                id: "r-english-daily",
+                activityTypeId: "english-daily",
+                value: 20,
+                unit: "分钟",
+                completedAt: "2026-12-26T18:00:00+08:00",
+                businessDate: today,
+                source: "plan",
+                isBreakthrough: false,
+                version: 1
+            )
+        ]
+        guard case .ready(let single) = ShareCardPolicy.buildSingle(recordId: "r-english-daily", context: context) else {
+            return XCTFail("ordinary 英语 should render")
+        }
+        XCTAssertEqual(single.primaryName, "英语")
+        XCTAssertEqual(single.primaryScore?.valueText, "20")
+        XCTAssertEqual(single.primaryScore?.unitText, "分钟")
+        XCTAssertEqual(single.heroIllustration, .englishDaily)
+        XCTAssertTrue(ShareCardPolicy.privacyLeakProbe(single).isEmpty)
+
+        context.records = [
+            ShareCardRecordSnapshot(
+                id: "r-reading",
+                activityTypeId: "reading",
+                value: 40,
+                unit: "分钟",
+                completedAt: "2026-12-26T18:20:00+08:00",
+                businessDate: today,
+                source: "plan",
+                isBreakthrough: true,
+                version: 1
+            )
+        ]
+        context.pbOutcome = "breakthrough"
+        context.breakthroughs = [
+            ShareCardBreakthroughSnapshot(
+                recordId: "r-reading",
+                activityTypeId: "reading",
+                unit: "分钟",
+                previousValue: 30,
+                newValue: 40,
+                delta: 10
+            )
+        ]
+        guard case .ready(let pb) = ShareCardPolicy.buildSingle(recordId: "r-reading", context: context) else {
+            return XCTFail("阅读 PB card should render")
+        }
+        XCTAssertEqual(pb.kind, .singlePB)
+        XCTAssertEqual(pb.primaryName, "阅读")
+        XCTAssertTrue(pb.showsPBBadge)
+        XCTAssertEqual(pb.pbDeltaCaption, "比上次最佳多 10 分钟")
+        XCTAssertEqual(pb.heroIllustration, .reading)
+
+        context.planItems = [
+            ShareCardPlanItemSnapshot(activityTypeId: "english-daily", code: "english_daily", name: "英语", status: "completed", source: .mandatory),
+            ShareCardPlanItemSnapshot(activityTypeId: "reading", code: "reading", name: "阅读", status: "completed", source: .mandatory)
+        ]
+        context.records = [
+            ShareCardRecordSnapshot(id: "e1", activityTypeId: "english-daily", value: 20, unit: "分钟", completedAt: "2026-12-26T10:00:00+08:00", businessDate: today, source: "plan", isBreakthrough: false, version: 1),
+            ShareCardRecordSnapshot(id: "e2", activityTypeId: "english-daily", value: 15, unit: "分钟", completedAt: "2026-12-26T18:00:00+08:00", businessDate: today, source: "extra", isBreakthrough: false, version: 1),
+            ShareCardRecordSnapshot(id: "rd1", activityTypeId: "reading", value: 30, unit: "分钟", completedAt: "2026-12-26T19:00:00+08:00", businessDate: today, source: "plan", isBreakthrough: false, version: 1)
+        ]
+        context.checkIn = ShareCardCheckInSnapshot(status: "completed", plannedCount: 2, completedCount: 2, streakDays: 3, serverConfirmed: true)
+        guard case .ready(let daily) = ShareCardPolicy.buildDaily(date: today, context: context) else {
+            return XCTFail("daily summary should include 英语 and 阅读")
+        }
+        XCTAssertEqual(daily.items.map(\.name), ["英语", "阅读"])
+        XCTAssertEqual(daily.items[0].score.valueText, "35")
+        XCTAssertEqual(daily.items[0].score.annotation, "共")
+        XCTAssertEqual(daily.items[0].illustration, .englishDaily)
+        XCTAssertEqual(daily.items[1].score.valueText, "30")
+        XCTAssertEqual(daily.items[1].illustration, .reading)
+        XCTAssertFalse(daily.items[0].isBreakthrough)
+        XCTAssertTrue(ShareCardPolicy.privacyLeakProbe(daily).isEmpty)
+
+        context.records = [
+            ShareCardRecordSnapshot(
+                id: "r-follow",
+                activityTypeId: "english",
+                value: 5,
+                unit: nil,
+                completedAt: "2026-12-26T18:00:00+08:00",
+                businessDate: today,
+                source: "plan",
+                isBreakthrough: false,
+                version: 1
+            )
+        ]
+        XCTAssertEqual(
+            ShareCardPolicy.buildSingle(recordId: "r-follow", context: context),
+            .unavailable(.typeOutOfScope)
+        )
+        XCTAssertFalse(ShareCardPolicy.canOfferSingleEntry(record: context.records[0], catalog: context.catalog))
+    }
+
     func testLatestVersionWinsAndPlanCompletePromptIsOncePerDay() {
         let older = pianoRecord()
         var newer = older

@@ -11,10 +11,13 @@ public enum ShareCardPolicy {
     public static let exportPixelWidth = 1080
     public static let exportPixelHeight = 1440
     public static let maxSummaryRows = 6
-    public static let allowedPresetCodes: Set<String> = ["piano", "dance", "rope", "juggling"]
+    public static let allowedPresetCodes: Set<String> = [
+        "piano", "dance", "rope", "juggling", "english_daily", "reading"
+    ]
     public static let allowedUnits: Set<String> = ["个", "次", "分钟"]
     public static let allowedIconKeys: Set<String> = [
         "piano", "pianokeys", "dance", "rope", "soccer", "juggling",
+        "english_daily", "reading",
         "brush", "book", "star", "music", "pencil", "leaf", "heart",
         "flag", "paint", "run", "swim", "bike"
     ]
@@ -39,7 +42,8 @@ public enum ShareCardPolicy {
     public static let forbiddenNameTokens: [String] = [
         "http://", "https://", "www.", ".com", ".cn",
         "学校", "班级", "年级", "二维码", "下载",
-        "数学", "英文", "英语", "dadnote", "avatar"
+        "数学", "英文", "跟读", "单词", "错题", "做题", "今日挑战",
+        "dadnote", "avatar"
     ]
 
     public static func weekdayFullLabel(_ date: BusinessDate) -> String {
@@ -307,6 +311,8 @@ public enum ShareCardPolicy {
         case "dance": return .dance
         case "rope": return .rope
         case "soccer", "juggling": return .juggling
+        case "english_daily": return .englishDaily
+        case "reading": return .reading
         case "brush": return .brush
         case "book": return .book
         case "music": return .music
@@ -325,6 +331,8 @@ public enum ShareCardPolicy {
             case "dance": return .dance
             case "rope": return hero ? .ropeHero : .rope
             case "juggling": return .juggling
+            case "english_daily": return .englishDaily
+            case "reading": return .reading
             default: return .star
             }
         }
@@ -539,7 +547,10 @@ public enum ShareCardPolicy {
             model.overflowCaption ?? "", model.accessibilitySummary
         ].joined(separator: " ")
         + model.items.map { "\($0.name) \($0.score.valueText ?? "") \($0.score.unitText ?? "")" }.joined()
-        let forbidden = ["http", "www.", "二维码", "学校", "班级", "dadAvatar", "dadNote", "voiceClip", "数学", "英文"]
+        let forbidden = [
+            "http", "www.", "二维码", "学校", "班级", "dadAvatar", "dadNote", "voiceClip",
+            "数学", "英文", "跟读", "单词", "错题", "做题", "今日挑战"
+        ]
         for token in forbidden where blob.localizedCaseInsensitiveContains(token) {
             hits.append(token)
         }
@@ -580,6 +591,8 @@ public enum ShareCardPolicy {
             case "dance": return "舞蹈"
             case "rope": return "跳绳"
             case "juggling": return "颠球"
+            case "english_daily": return "英语"
+            case "reading": return "阅读"
             default: break
             }
         }
@@ -597,7 +610,7 @@ public enum ShareCardPolicy {
     }
 
     private static func isLearningName(_ name: String) -> Bool {
-        ["数学", "英文", "英语"].contains(name)
+        ["数学", "英文"].contains(name)
     }
 
     private static func isPlanItemInScope(_ item: ShareCardPlanItemSnapshot, catalog: [ShareCardCatalogType]) -> Bool {
@@ -659,6 +672,8 @@ public enum ShareCardPolicy {
         case "dance": return "舞蹈"
         case "rope": return "跳绳"
         case "juggling": return "颠球"
+        case "english_daily": return "英语"
+        case "reading": return "阅读"
         default: return nil
         }
     }

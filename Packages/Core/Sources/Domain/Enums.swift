@@ -11,6 +11,8 @@ public enum PlanItemStatus: String, Codable, Sendable, Hashable {
 
 public enum ActivityCode: String, Codable, Sendable, Hashable {
     case piano, dance, rope, juggling, math, english, custom
+    case englishDaily = "english_daily"
+    case reading
 }
 
 public enum ActivityCategory: String, Codable, Sendable, Hashable {
