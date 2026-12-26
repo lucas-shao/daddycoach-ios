@@ -66,9 +66,11 @@ public enum OutboxScheduler {
         if status == 422 && code == "TIME_ANOMALY_CONFIRM_REQUIRED" { return .timeAnomalyConfirm }
         if status == 409 || status == 422 { return .needsReview }
         if status == 400 { return .stopNoRetry }
+        if status == 404 { return .needsReview }
         if status == 413 || status == 415 { return .stopNoRetry }
         if status == 429 || status >= 500 || status == 0 { return .retryable }
         if status == 408 { return .retryable }
+        if (400..<500).contains(status) { return .needsReview }
         return .retryable
     }
 
@@ -96,6 +98,8 @@ public enum OutboxScheduler {
             return OutboxConflictPresentation(title: "这个数字太大了", detail: "请改成合理的成绩再记", code: code)
         case (422, "VALIDATION_FAILED"):
             return OutboxConflictPresentation(title: "还有内容需要改一下", detail: "请检查后再提交", code: code)
+        case (404, "NOT_FOUND"):
+            return OutboxConflictPresentation(title: "这条记录对不上", detail: "请核对项目后再决定是否丢掉", code: code)
         default:
             return OutboxConflictPresentation(title: "需要再核对一次", detail: "请稍后再试或请爸爸帮忙看看", code: code)
         }
@@ -140,6 +144,7 @@ public enum OutboxScheduler {
             OutboxStateMachine.isReadyToSend(item, now: now)
                 && dependenciesSatisfied(item, among: ordered)
                 && !isBlockedByMutex(item, inflight: inflight)
+                && OutboxStartupMigration.canSend(item)
         }
         if let media = ready.first(where: {
             let kind = kind(for: $0.path)

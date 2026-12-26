@@ -14,6 +14,7 @@ public enum AppRoute: Hashable, Sendable, Codable {
     case wrongBook
     case wrongBookDetail(id: String)
     case settings
+    case pendingSync
     case recordPicker
     case recordActivity(activityTypeId: String, planItemId: String?, source: RecordSource)
     case mathEntry

@@ -59,7 +59,7 @@ public actor OutboxProcessor {
                 try? store.upsert(record(from: current))
                 break
             } catch APIError.unauthenticated {
-                current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: "UNAUTHENTICATED"), now: clock.now())
+                current = OutboxStateMachine.reduce(item: current, event: .authenticationRequired, now: clock.now())
                 try? store.upsert(record(from: current))
                 break
             } catch APIError.deviceRevoked {
@@ -82,7 +82,9 @@ public actor OutboxProcessor {
                 case .needsReview, .stopNoRetry, .mediaGone:
                     current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: code), now: clock.now())
                     lastConflict = OutboxScheduler.presentation(status: status, code: code)
-                case .unauthenticated, .deviceRevoked:
+                case .unauthenticated:
+                    current = OutboxStateMachine.reduce(item: current, event: .authenticationRequired, now: clock.now())
+                case .deviceRevoked:
                     current = OutboxStateMachine.reduce(item: current, event: .conflictOrValidation(code: code), now: clock.now())
                 }
                 try? store.upsert(record(from: current))
@@ -106,6 +108,20 @@ public actor OutboxProcessor {
 
     public func clearAll() throws {
         try store.deleteAll()
+    }
+
+    public func discard(id: String) throws {
+        guard var current = loadItems().first(where: { $0.id == id }) else { return }
+        current = PendingOutboxPolicy.discard(current)
+        try store.upsert(record(from: current))
+    }
+
+    public func migrateStuckItems(catalog: [ActivityTypeDTO]) {
+        let records = (try? store.loadAll()) ?? []
+        let migrated = OutboxStartupMigration.migrate(records: records, catalog: catalog)
+        for record in migrated.records {
+            try? store.upsert(record)
+        }
     }
 
     private func send(_ current: OutboxItem, among items: [OutboxItem]) async throws {

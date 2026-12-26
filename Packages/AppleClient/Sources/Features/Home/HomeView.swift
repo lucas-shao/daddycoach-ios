@@ -21,7 +21,13 @@ public struct HomeView: View {
                         DCDegradedBanner(banner)
                     }
                     if session.pendingOutboxCount > 0 {
-                        DCDegradedBanner("\(ProductCopy.waitingSync) · \(session.pendingOutboxCount) 条")
+                        Button {
+                            session.navigate(.pendingSync)
+                        } label: {
+                            DCDegradedBanner("\(ProductCopy.waitingSync) · \(session.pendingOutboxCount) 条 · \(ProductCopy.pendingSyncReview)")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("home.pendingSync")
                     }
                     if wide {
                         HStack(alignment: .top, spacing: DesignTokens.Space.columnGap) {

@@ -198,10 +198,14 @@ public struct WeeklyPlanView: View {
         let day = days.first(where: { $0.iso == selectedDayISO }) ?? days.first
         guard let day else { return }
         var items = draftDays[day] ?? []
-        if items.contains(where: { $0.activityTypeId == type.id }) { return }
+        guard let serverId = ActivityTypeIdentity.resolvedServerId(raw: type.id.isEmpty ? type.code : type.id, catalog: selectableTypes) else {
+            planMessage = ProductCopy.missingActivityTypeId
+            return
+        }
+        if items.contains(where: { $0.activityTypeId == serverId }) { return }
         items.append(
             DraftPlanItem(
-                activityTypeId: type.id,
+                activityTypeId: serverId,
                 name: type.name,
                 requirementType: poolIsOptional ? "OPTIONAL_POOL" : "MANDATORY"
             )

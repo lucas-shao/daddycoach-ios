@@ -75,6 +75,10 @@ required_files=(
   Packages/Core/Sources/Wire/HTTPContract.swift
   Packages/Core/Sources/Algorithms/OutboxStateMachine.swift
   Packages/Core/Sources/Algorithms/OutboxScheduler.swift
+  Packages/Core/Sources/Algorithms/ActivityTypeIdentity.swift
+  Packages/Core/Sources/Algorithms/OutboxStartupMigration.swift
+  Packages/Core/Sources/Algorithms/PendingOutboxPolicy.swift
+  Packages/Core/Tests/CoreTests/PendingSyncFixTests.swift
   Packages/Core/Sources/Algorithms/WordAligner.swift
   Packages/Core/Sources/Algorithms/SelectionPolicy.swift
   Packages/Core/Sources/Algorithms/ImageGeometry.swift
@@ -112,6 +116,7 @@ required_files=(
   Packages/AppleClient/Sources/Persistence/MediaFileStore.swift
   Packages/AppleClient/Sources/Networking/URLSessionTransport.swift
   Packages/AppleClient/Sources/Features/Home/HomeView.swift
+  Packages/AppleClient/Sources/Features/Home/PendingSyncView.swift
   Packages/AppleClient/Sources/Features/WeeklyPlan/WeeklyPlanView.swift
   Packages/AppleClient/Sources/Features/Activity/RecordViews.swift
   Packages/AppleClient/Sources/Features/Activity/ActivityTypeManageView.swift

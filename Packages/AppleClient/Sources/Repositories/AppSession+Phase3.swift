@@ -447,7 +447,7 @@ extension AppSession {
 
     public func refreshStorageOverview() {
         let occupancy = files.occupancy()
-        let pending = ((try? outboxStore.loadAll()) ?? []).filter { $0.state != "acknowledged" }.count
+        let pending = PendingOutboxPolicy.pendingCount((try? outboxStore.loadAll()) ?? [])
         storageOverview = LocalStorageOverview(
             mediaBytes: occupancy.bytes,
             audioFileCount: occupancy.audio,

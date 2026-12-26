@@ -24,9 +24,9 @@ public struct RecordPickerView: View {
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                ForEach(displayTypes, id: \.id) { type in
+                ForEach(displayTypes, id: \.code) { type in
                     Button {
-                        session.navigate(.recordActivity(activityTypeId: type.id, planItemId: nil, source: .extra))
+                        session.navigate(.recordActivity(activityTypeId: ActivityTypeIdentity.navigationId(for: type), planItemId: nil, source: .extra))
                     } label: {
                         VStack(spacing: 10) {
                             Image(systemName: ActivityIcon.systemName(code: type.code, iconKey: type.iconKey))
@@ -230,7 +230,11 @@ public struct RecordActivityView: View {
     }
 
     private var resolvedTypeId: String {
-        type?.id ?? activityTypeId
+        let catalog = session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
+        return ActivityTypeIdentity.resolvedServerId(raw: type?.id.isEmpty == false ? (type?.id ?? activityTypeId) : activityTypeId, catalog: catalog)
+            ?? ActivityTypeIdentity.resolvedServerId(raw: activityTypeId, catalog: catalog)
+            ?? type?.code
+            ?? activityTypeId
     }
 
     private var unit: String {
