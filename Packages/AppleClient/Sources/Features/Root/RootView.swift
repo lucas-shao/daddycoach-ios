@@ -45,7 +45,7 @@ public struct RootView: View {
                 await session.refreshBootstrap()
                 await session.loadDadAvatarImage()
                 await session.refreshHome()
-                await session.drainOutbox()
+                await session.migrateAndDrainOutbox()
             }
         }
         .onChange(of: session.path) { _, _ in
@@ -87,6 +87,8 @@ public struct RootView: View {
             guardedLearning { WrongBookDetailView(session: session, mistakeId: id) }
         case .settings:
             SettingsView(session: session)
+        case .pendingSync:
+            PendingSyncView(session: session)
         case .recordPicker:
             RecordPickerView(session: session)
         case .recordActivity(let activityTypeId, let planItemId, let source):

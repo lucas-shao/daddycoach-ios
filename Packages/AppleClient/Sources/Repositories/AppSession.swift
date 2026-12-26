@@ -46,6 +46,7 @@ public final class AppSession {
     var lastVoiceClipIdByScene: [String: String] = [:]
     var dadImageCache: [String: UIImage] = [:]
     public var pendingOutboxCount = 0
+    public var pendingOutboxRows: [PendingOutboxRow] = []
     public var conflictBanner: String?
     public var mathState = MathTutorState.empty
     public var mathResponse: MathSessionResponse?
@@ -149,6 +150,7 @@ public final class AppSession {
         }
         self.nickname = familyStore.loadNickname() ?? ""
         self.isMuted = autoPlayStore.loadMuted()
+        restoreCachedActivityTypes()
         self.playbackClient = MediaPlaybackService(client: DefaultAPIClient(transport: transport, tokenProvider: { nil }))
         restoreBinding()
         rebuildClients()
@@ -195,6 +197,8 @@ public final class AppSession {
         rebuildClients()
         loadCachedHome()
         restoreIncompleteReasonVersion()
+        restoreCachedActivityTypes()
+        refreshPendingOutbox()
     }
 
     public func restoreBinding() {
@@ -237,6 +241,8 @@ public final class AppSession {
             isBound = true
             rebuildClients()
             await refreshBootstrap()
+            await refreshActivityTypes()
+            await migrateAndDrainOutbox()
             await refreshHome()
         } catch {
             pairingError = PairingErrorPolicy.userMessage(for: error)
@@ -278,7 +284,7 @@ public final class AppSession {
             await refreshOptionalAssignment()
             await refreshActivityTypes()
             await refreshTodayActivityRecords()
-            await drainOutbox()
+            await migrateAndDrainOutbox()
             await maybeAutoPlayDailyGreeting()
         } catch APIError.deviceRevoked {
             await revokeLocal()
@@ -313,8 +319,10 @@ public final class AppSession {
                 let visible = ActivityVisibilityPolicy.visibleTypes(page.items)
                 activityTypeCatalog = visible
                 activityTypes = visible.filter(\.isActive)
+                persistActivityTypeCatalog(visible)
             }
         } catch {
+            restoreCachedActivityTypes()
             if activityTypes.isEmpty {
                 let presets = presetActivityTypes()
                 activityTypes = presets
@@ -557,14 +565,22 @@ public final class AppSession {
         }
         isSavingActivity = true
         defer { isSavingActivity = false }
-        let body = CreateActivityRecordRequest(
+        if ActivityTypeIdentity.resolvedServerId(raw: activityTypeId, catalog: currentActivityCatalog()) == nil {
+            await refreshActivityTypes()
+        }
+        guard let body = ActivityRecordSubmitPolicy.resolvedRequest(
             activityTypeId: activityTypeId,
             value: value,
             completedAt: ISO8601Stamp.shanghaiNow(),
             offline: false,
             outlierConfirmToken: nil,
-            planItemId: planItemId
-        )
+            planItemId: planItemId,
+            catalog: currentActivityCatalog()
+        ) else {
+            banner = ProductCopy.missingActivityTypeId
+            lastActivityHint = ProductCopy.missingActivityTypeId
+            return
+        }
         let key = UUID().uuidString
         pendingActivityRequest = body
         do {
@@ -574,15 +590,23 @@ public final class AppSession {
             let endpoint = try Endpoints.createActivityRecord(body)
             let delivery = try await authorizedClient().send(endpoint, idempotencyKey: key)
             if case .finished(let response) = delivery {
+                acknowledgeOutbox(idempotencyKey: key)
                 await applySuccessfulRecord(response, metricType: metricType)
             }
         } catch APIError.timeAnomalyConfirmRequired(let payload, let message, _) {
             lastActivityHint = nil
             presentTimeAnomaly(payload: payload, message: message, body: body, key: key)
+        } catch APIError.unauthenticated {
+            banner = PendingOutboxPolicy.unauthenticatedHint
+            lastActivityHint = ProductCopy.waitingSync
+            await migrateAndDrainOutbox()
         } catch APIError.http(let status, let code, let message, let payload, _) {
             conflictBanner = OutboxScheduler.presentation(status: status, code: code).detail
             banner = conflictBanner
             lastActivityHint = nil
+            if OutboxScheduler.classify(status: status, code: code, requiresConfirm: payload?.requiresConfirm) != .retryable {
+                markOutboxFailure(idempotencyKey: key, status: status, code: code)
+            }
             if code == "OUTLIER_CONFIRM_REQUIRED", let token = payload?.confirmToken {
                 await resubmitOutlier(body: body, token: token)
             }
@@ -592,12 +616,7 @@ public final class AppSession {
         } catch {
             lastActivityHint = ProductCopy.offlinePB
             banner = ProductCopy.offlinePB
-            var offlineBody = body
-            offlineBody.offline = true
-            if let payload = try? JSONBody.encode(offlineBody) {
-                enqueueJSON(method: "POST", path: "/activity-records", payload: payload, key: UUID().uuidString)
-            }
-            await drainOutbox()
+            await migrateAndDrainOutbox()
         }
     }
 
@@ -877,8 +896,13 @@ public final class AppSession {
     }
 
     public func drainOutbox() async {
+        await migrateAndDrainOutbox()
+    }
+
+    public func migrateAndDrainOutbox() async {
+        await processor?.migrateStuckItems(catalog: currentActivityCatalog())
         await processor?.drain()
-        pendingOutboxCount = (processor.flatMap { _ in try? outboxStore.loadAll() } ?? []).filter { $0.state != "acknowledged" }.count
+        refreshPendingOutbox()
         if let conflict = await processor?.lastConflict {
             conflictBanner = "\(conflict.title)：\(conflict.detail)"
             banner = conflictBanner
@@ -886,6 +910,26 @@ public final class AppSession {
                 restoreTimeAnomalyFromOutbox()
             }
         }
+    }
+
+    public func refreshPendingOutbox() {
+        let records = (try? outboxStore.loadAll()) ?? []
+        pendingOutboxCount = PendingOutboxPolicy.pendingCount(records)
+        pendingOutboxRows = PendingOutboxPolicy.rows(from: records, catalog: currentActivityCatalog())
+        storageOverview = LocalStorageOverview(
+            mediaBytes: storageOverview.mediaBytes,
+            audioFileCount: storageOverview.audioFileCount,
+            imageFileCount: storageOverview.imageFileCount,
+            pendingOutboxCount: pendingOutboxCount,
+            snapshotCount: storageOverview.snapshotCount
+        )
+    }
+
+    public func discardPendingOutboxItem(id: String) {
+        guard var record = ((try? outboxStore.loadAll()) ?? []).first(where: { $0.id == id }) else { return }
+        record = PendingOutboxPolicy.discard(record)
+        try? outboxStore.upsert(record)
+        refreshPendingOutbox()
     }
 
     func restoreTimeAnomalyFromOutbox() {
@@ -1255,12 +1299,65 @@ public final class AppSession {
     }
 
     private func presetActivityTypes() -> [ActivityTypeDTO] {
-        [
-            ActivityTypeDTO(id: "piano", code: "piano", name: "钢琴", category: "interest", iconKey: "piano", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1),
-            ActivityTypeDTO(id: "dance", code: "dance", name: "舞蹈", category: "interest", iconKey: "dance", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1),
-            ActivityTypeDTO(id: "rope", code: "rope", name: "跳绳", category: "sport", iconKey: "rope", metricType: "count", unit: "个", pbEnabled: true, softLimit: 1000, hardLimit: 99999, isPreset: true, isActive: true, version: 1),
-            ActivityTypeDTO(id: "juggling", code: "juggling", name: "颠球", category: "sport", iconKey: "soccer", metricType: "count", unit: "个", pbEnabled: true, softLimit: 500, hardLimit: 99999, isPreset: true, isActive: true, version: 1)
-        ]
+        ActivityTypeIdentity.fallbackPresets(cachedCatalog: loadCachedActivityTypeCatalog())
+    }
+
+    private func currentActivityCatalog() -> [ActivityTypeDTO] {
+        let live = activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog
+        if live.contains(where: { ActivityTypeIdentity.isServerAssignedId($0.id) }) {
+            return live
+        }
+        let cached = loadCachedActivityTypeCatalog()
+        return cached.isEmpty ? live : cached
+    }
+
+    private func restoreCachedActivityTypes() {
+        let cached = ActivityVisibilityPolicy.visibleTypes(loadCachedActivityTypeCatalog())
+        guard cached.contains(where: { ActivityTypeIdentity.isServerAssignedId($0.id) }) else { return }
+        if activityTypeCatalog.isEmpty {
+            activityTypeCatalog = cached
+        }
+        if activityTypes.isEmpty {
+            activityTypes = cached.filter(\.isActive)
+        }
+    }
+
+    private func persistActivityTypeCatalog(_ types: [ActivityTypeDTO]) {
+        guard let data = try? JSONEncoder().encode(types) else { return }
+        UserDefaults.standard.set(data, forKey: "dc.activityTypeCatalog")
+    }
+
+    private func loadCachedActivityTypeCatalog() -> [ActivityTypeDTO] {
+        guard let data = UserDefaults.standard.data(forKey: "dc.activityTypeCatalog") else { return [] }
+        return (try? JSONDecoder().decode([ActivityTypeDTO].self, from: data)) ?? []
+    }
+
+    private func acknowledgeOutbox(idempotencyKey: String) {
+        guard var record = ((try? outboxStore.loadAll()) ?? []).first(where: { $0.idempotencyKey == idempotencyKey }) else { return }
+        record.state = OutboxState.acknowledged.rawValue
+        try? outboxStore.upsert(record)
+        refreshPendingOutbox()
+    }
+
+    private func markOutboxFailure(idempotencyKey: String, status: Int, code: String) {
+        guard var record = ((try? outboxStore.loadAll()) ?? []).first(where: { $0.idempotencyKey == idempotencyKey }),
+              var item = OutboxRecordMapping.item(from: record)
+        else { return }
+        if item.state == .queued {
+            item = OutboxStateMachine.reduce(item: item, event: .beginSend, now: Date())
+        }
+        let classified = OutboxScheduler.classify(status: status, code: code, requiresConfirm: nil)
+        switch classified {
+        case .unauthenticated:
+            item = OutboxStateMachine.reduce(item: item, event: .authenticationRequired, now: Date())
+        case .retryable:
+            item = OutboxStateMachine.reduce(item: item, event: .retryableHTTP, now: Date(), jitter: 0.2)
+        default:
+            item = OutboxStateMachine.reduce(item: item, event: .conflictOrValidation(code: code), now: Date())
+        }
+        record = OutboxRecordMapping.record(from: item)
+        try? outboxStore.upsert(record)
+        refreshPendingOutbox()
     }
 
     func revokeLocal() async {

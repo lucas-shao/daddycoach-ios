@@ -7,6 +7,8 @@ public enum ProductCopy {
     public static let restDay = "今天休息"
     public static let unplanned = "还没有安排"
     public static let waitingSync = "等待同步"
+    public static let pendingSyncReview = "查看待同步"
+    public static let missingActivityTypeId = "项目信息还没准备好，请稍后再记"
     public static let offlinePB = "已记下，联网后确认最佳成绩"
     public static let offlineOptional = "联网后查看今日选择"
     public static let aiBusy = "爸爸教练暂时忙，稍后再试吧。"

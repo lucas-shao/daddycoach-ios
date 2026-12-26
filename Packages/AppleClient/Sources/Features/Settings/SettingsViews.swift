@@ -230,6 +230,9 @@ public struct SettingsView: View {
             Text("本地媒体占用：\(session.storageOverview.mediaLabel)")
             Text("音频 \(session.storageOverview.audioFileCount) 个 · 图片 \(session.storageOverview.imageFileCount) 个")
             Text("待同步 \(session.storageOverview.pendingOutboxCount) 条")
+            DCButton("查看待同步记录", kind: .secondary) {
+                session.navigate(.pendingSync)
+            }
             DCButton("清理本地音频和图片缓存", kind: .secondary) {
                 if session.requireParentGate() { confirmMedia = true }
             }

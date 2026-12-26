@@ -1,0 +1,102 @@
+import Foundation
+import Wire
+
+/// 活动项目 ID 必须是服务端 ULID。预设 code 只能用于展示和本地查找，不能写入提交。
+public enum ActivityTypeIdentity {
+    public static let presetCodes: Set<String> = ["piano", "dance", "rope", "juggling", "math", "english"]
+    public static let missingServerIdMessage = "项目信息还没准备好，请稍后再记"
+    private static let crockford = CharacterSet(charactersIn: "0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    public static func normalized(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public static func isPresetCode(_ raw: String) -> Bool {
+        presetCodes.contains(normalized(raw).lowercased())
+    }
+
+    /// Crockford Base32、26 位的 ULID。预设 code 一律不算真实 ID。
+    public static func isServerAssignedId(_ raw: String) -> Bool {
+        let value = normalized(raw).uppercased()
+        guard value.count == 26 else { return false }
+        guard !isPresetCode(value) else { return false }
+        return value.unicodeScalars.allSatisfy { crockford.contains($0) }
+    }
+
+    public static func catalogEntry(
+        matching raw: String,
+        in catalog: [ActivityTypeDTO]
+    ) -> ActivityTypeDTO? {
+        let value = normalized(raw)
+        guard !value.isEmpty else { return nil }
+        return catalog.first(where: { $0.id == value || $0.code == value })
+    }
+
+    /// 把路由或回退目录里的 code / 旧 ID 解析成可提交的 ULID。拿不到真实 ID 时返回 nil。
+    public static func resolvedServerId(
+        raw: String,
+        catalog: [ActivityTypeDTO]
+    ) -> String? {
+        let value = normalized(raw)
+        if isServerAssignedId(value) { return value }
+        guard let match = catalogEntry(matching: value, in: catalog) else { return nil }
+        return isServerAssignedId(match.id) ? match.id : nil
+    }
+
+    public static func canSubmit(raw: String, catalog: [ActivityTypeDTO]) -> Bool {
+        resolvedServerId(raw: raw, catalog: catalog) != nil
+    }
+
+    /// 离线回退目录：优先沿用上次缓存里的真实 ULID；没有缓存时只保留 code，id 留空，避免把 code 当 ID。
+    public static func fallbackPresets(cachedCatalog: [ActivityTypeDTO]) -> [ActivityTypeDTO] {
+        let cachedPresets = cachedCatalog.filter { isServerAssignedId($0.id) && ($0.isPreset || isPresetCode($0.code)) }
+        if !cachedPresets.isEmpty {
+            var merged = cachedCatalog.filter { isServerAssignedId($0.id) }
+            for preset in displayOnlyPresets() where !merged.contains(where: { $0.code == preset.code }) {
+                merged.append(preset)
+            }
+            return merged
+        }
+        return displayOnlyPresets()
+    }
+
+    public static func navigationId(for type: ActivityTypeDTO) -> String {
+        isServerAssignedId(type.id) ? type.id : type.code
+    }
+
+    public static func displayOnlyPresets() -> [ActivityTypeDTO] {
+        [
+            ActivityTypeDTO(id: "", code: "piano", name: "钢琴", category: "interest", iconKey: "piano", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "", code: "dance", name: "舞蹈", category: "interest", iconKey: "dance", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "", code: "rope", name: "跳绳", category: "sport", iconKey: "rope", metricType: "count", unit: "个", pbEnabled: true, softLimit: 1000, hardLimit: 99999, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "", code: "juggling", name: "颠球", category: "sport", iconKey: "soccer", metricType: "count", unit: "个", pbEnabled: true, softLimit: 500, hardLimit: 99999, isPreset: true, isActive: true, version: 1)
+        ]
+    }
+}
+
+public enum ActivityRecordSubmitPolicy {
+    /// 一次提交只入队一次。失败后不得再补一条 offline 副本。
+    public static let allowsDuplicateOfflineCopyAfterFailure = false
+
+    public static func resolvedRequest(
+        activityTypeId: String,
+        value: Int?,
+        completedAt: String,
+        offline: Bool,
+        outlierConfirmToken: String?,
+        planItemId: String?,
+        catalog: [ActivityTypeDTO]
+    ) -> CreateActivityRecordRequest? {
+        guard let serverId = ActivityTypeIdentity.resolvedServerId(raw: activityTypeId, catalog: catalog) else {
+            return nil
+        }
+        return CreateActivityRecordRequest(
+            activityTypeId: serverId,
+            value: value,
+            completedAt: completedAt,
+            offline: offline,
+            outlierConfirmToken: outlierConfirmToken,
+            planItemId: planItemId
+        )
+    }
+}

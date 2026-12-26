@@ -40,6 +40,7 @@ final class OutboxSchedulerTests: XCTestCase {
         XCTAssertEqual(OutboxScheduler.classify(status: 409, code: "STATE_CONFLICT", requiresConfirm: true), .mathSwitchConfirm)
         XCTAssertEqual(OutboxScheduler.classify(status: 503, code: "SERVICE_UNAVAILABLE", requiresConfirm: nil), .retryable)
         XCTAssertEqual(OutboxScheduler.classify(status: 400, code: "BAD_REQUEST", requiresConfirm: nil), .stopNoRetry)
+        XCTAssertEqual(OutboxScheduler.classify(status: 404, code: "NOT_FOUND", requiresConfirm: nil), .needsReview)
         XCTAssertEqual(OutboxScheduler.presentation(status: 409, code: "VERSION_CONFLICT").code, "VERSION_CONFLICT")
         XCTAssertEqual(OutboxScheduler.presentation(status: 422, code: "OUTLIER_CONFIRM_REQUIRED").title, "这个成绩和平时差得比较多")
     }

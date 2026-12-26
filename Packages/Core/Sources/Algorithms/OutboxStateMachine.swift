@@ -101,6 +101,7 @@ public enum OutboxEvent: Sendable {
     case expire
     case mediaUploaded(mediaId: String)
     case reviewResolvedNewKey(String)
+    case authenticationRequired
 }
 
 public enum BackoffPolicy {
@@ -164,6 +165,10 @@ public enum OutboxStateMachine {
             next.state = .queued
             next.attemptCount = 0
             next.lastErrorCode = nil
+        case (.sending, .authenticationRequired), (.unknown, .authenticationRequired), (.needsReview, .authenticationRequired):
+            next.state = .queued
+            next.nextRetryAt = nil
+            next.lastErrorCode = "UNAUTHENTICATED"
         default:
             break
         }
