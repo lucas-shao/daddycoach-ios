@@ -837,6 +837,17 @@ public final class AppSession {
         }
     }
 
+    public var canEditIncompleteReason: Bool {
+        let today = BusinessCalendar.businessDate(from: Date())
+        let date = home?.businessDate ?? today
+        return !explainedReasonContentDeleted
+            && IncompleteReasonPolicy.canMutateToday(reasonDate: date, today: today)
+    }
+
+    public var canWithdrawIncompleteReason: Bool {
+        canEditIncompleteReason && explainedReasonId != nil
+    }
+
     public func prepareIncompleteReasonDraftForEdit() {
         guard !explainedReasonContentDeleted else {
             incompleteDraftTranscript = ""

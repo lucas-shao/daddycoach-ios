@@ -71,9 +71,7 @@ public struct IncompleteReasonView: View {
                         Task { await session.submitIncompleteReason(tag: session.incompleteDraftTag, scope: .allRemaining) }
                     }
                     .accessibilityIdentifier("reason.submit")
-                    DCButton("发送给爸爸", kind: .secondary, enabled: canSend) {
-                        Task { await session.submitIncompleteReason(tag: session.incompleteDraftTag, scope: .allRemaining) }
-                    }
+                    DCButton("取消", kind: .secondary) { session.overlay = nil }
                 }
                 if let guide = session.permissionGuide {
                     DCDegradedBanner(guide)

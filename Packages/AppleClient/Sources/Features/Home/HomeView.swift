@@ -497,11 +497,21 @@ public struct HomeView: View {
                 .foregroundStyle(DesignTokens.ColorToken.reasonInk)
                 .lineLimit(2)
             Spacer()
-            if !session.explainedReasonContentDeleted {
+            if session.canEditIncompleteReason {
                 editButton(title: "修改", accessibility: "修改未完成原因") {
                     session.prepareIncompleteReasonDraftForEdit()
                     session.overlay = .incompleteReason(.allRemaining)
                 }
+            }
+            if session.canWithdrawIncompleteReason {
+                Button("撤回") {
+                    Task { await session.withdrawIncompleteReason() }
+                }
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(DesignTokens.ColorToken.amberInk)
+                .frame(minWidth: 48, minHeight: 48)
+                .accessibilityLabel("撤回今天的未完成说明")
+                .accessibilityIdentifier("home.incompleteReason.withdraw")
             }
         }
         .padding(.horizontal, 16)

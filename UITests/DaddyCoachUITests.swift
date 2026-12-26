@@ -126,6 +126,14 @@ final class DaddyCoachUITests: XCTestCase {
         app.buttons["告诉爸爸"].tap()
         XCTAssertTrue(app.staticTexts["谢谢你告诉爸爸，今天辛苦啦，先休息一下吧"].waitForExistence(timeout: 5) || app.staticTexts["已告诉爸爸：今天去同学家玩了"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["已完成 0/2 项"].exists)
+        XCTAssertFalse(app.buttons["发送给爸爸"].exists)
+
+        let withdraw = app.buttons["home.incompleteReason.withdraw"]
+        XCTAssertTrue(withdraw.waitForExistence(timeout: 5) || app.buttons["撤回今天的未完成说明"].waitForExistence(timeout: 1))
+        (withdraw.exists ? withdraw : app.buttons["撤回今天的未完成说明"]).tap()
+        XCTAssertTrue(app.staticTexts["今天没来得及完成？写句原因告诉爸爸"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["已告诉爸爸：今天去同学家玩了"].exists)
+        XCTAssertTrue(app.buttons["home.incompleteReason"].waitForExistence(timeout: 3) || app.staticTexts["写一句 ›"].exists)
     }
 
     func testMuteTogglePersistsAcrossRelaunch() {

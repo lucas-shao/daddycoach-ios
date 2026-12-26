@@ -186,6 +186,14 @@ public enum IncompleteReasonPolicy {
     public static func canMutateToday(reasonDate: BusinessDate, today: BusinessDate) -> Bool {
         reasonDate == today
     }
+
+    public static func canWithdraw(
+        contentDeleted: Bool,
+        reasonDate: BusinessDate,
+        today: BusinessDate
+    ) -> Bool {
+        !contentDeleted && canMutateToday(reasonDate: reasonDate, today: today)
+    }
 }
 
 public enum IncompleteReasonMutationKind: Equatable, Sendable {

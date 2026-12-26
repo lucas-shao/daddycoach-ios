@@ -77,6 +77,27 @@ final class HomeV6AndEditPolicyTests: XCTestCase {
         XCTAssertTrue(IncompleteReasonPolicy.canSubmit(voiceMediaId: nil, localVoicePath: nil, reasonTag: nil, transcript: "今天去同学家玩了"))
         XCTAssertEqual(IncompleteReasonPolicy.successCopy(serverMessage: nil), "谢谢你告诉爸爸，今天辛苦啦，先休息一下吧")
         XCTAssertFalse(IncompleteReasonPolicy.canMutateToday(reasonDate: BusinessDate(iso: "2026-12-25")!, today: BusinessDate(iso: "2026-12-26")!))
+        XCTAssertTrue(
+            IncompleteReasonPolicy.canWithdraw(
+                contentDeleted: false,
+                reasonDate: BusinessDate(iso: "2026-12-26")!,
+                today: BusinessDate(iso: "2026-12-26")!
+            )
+        )
+        XCTAssertFalse(
+            IncompleteReasonPolicy.canWithdraw(
+                contentDeleted: true,
+                reasonDate: BusinessDate(iso: "2026-12-26")!,
+                today: BusinessDate(iso: "2026-12-26")!
+            )
+        )
+        XCTAssertFalse(
+            IncompleteReasonPolicy.canWithdraw(
+                contentDeleted: false,
+                reasonDate: BusinessDate(iso: "2026-12-25")!,
+                today: BusinessDate(iso: "2026-12-26")!
+            )
+        )
     }
 
     func testPatchIncompleteReasonEndpointCarriesVersionAndIdempotencyHeaders() throws {
