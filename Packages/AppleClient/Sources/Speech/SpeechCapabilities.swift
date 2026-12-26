@@ -1,5 +1,6 @@
 import Algorithms
 import AVFoundation
+import Domain
 import Foundation
 import Speech
 
@@ -82,6 +83,9 @@ public final class SystemOnDeviceRecognizer: NSObject, OnDeviceRecognizing {
     public override init() { super.init() }
 
     public func isOnDeviceAvailable(locale: String) -> Bool {
+        if locale.lowercased().hasPrefix("en"), !SpeechProbePolicy.shouldProbeEnglish() {
+            return false
+        }
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)) else { return false }
         return recognizer.isAvailable && recognizer.supportsOnDeviceRecognition
     }

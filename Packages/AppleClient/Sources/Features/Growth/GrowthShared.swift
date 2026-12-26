@@ -11,7 +11,9 @@ struct GrowthSidebar: View {
             nav("打卡日历", "calendar", .growthCalendar)
             nav("兴趣运动", "clock", .activityHistory)
             nav("个人最佳", "trophy", .personalBest)
-            nav("数学错题本", "book", .wrongBook)
+            if FeatureFlags.learningEnabled {
+                nav("学习记录", "book", .wrongBook)
+            }
         }
         .frame(width: 200)
     }
@@ -57,8 +59,8 @@ enum ActivityIcon {
             case "dance": return "figure.dance"
             case "rope": return "figure.jumprope"
             case "juggling": return "soccerball"
-            case "math": return "function"
-            case "english": return "textformat.abc"
+            case "math", "english":
+                return FeatureFlags.learningEnabled ? (code == "math" ? "function" : "textformat.abc") : "star"
             default: return "star"
             }
         }

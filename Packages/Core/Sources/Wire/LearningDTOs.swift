@@ -166,6 +166,24 @@ public struct PersonalBestItemDTO: Codable, Sendable, Hashable {
     public var achievedAt: String?
     public var recordId: String?
     public var recentEvents: [BreakthroughEventDTO]?
+
+    public init(
+        activityTypeId: String,
+        name: String,
+        unit: String?,
+        bestValue: Int?,
+        achievedAt: String?,
+        recordId: String?,
+        recentEvents: [BreakthroughEventDTO]?
+    ) {
+        self.activityTypeId = activityTypeId
+        self.name = name
+        self.unit = unit
+        self.bestValue = bestValue
+        self.achievedAt = achievedAt
+        self.recordId = recordId
+        self.recentEvents = recentEvents
+    }
 }
 
 /// `GET /personal-bests/{typeId}/events`：契约写明「历史突破序列（最新在前）」。

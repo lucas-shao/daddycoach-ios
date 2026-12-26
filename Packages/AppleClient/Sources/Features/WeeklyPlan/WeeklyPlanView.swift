@@ -1,3 +1,4 @@
+import Algorithms
 import Domain
 import SwiftUI
 import Wire
@@ -6,6 +7,9 @@ public struct WeeklyPlanView: View {
     @Bindable var session: AppSession
     @State private var showingNextWeek = true
     @State private var poolIsOptional = true
+    @State private var selectedDayISO: String?
+    @State private var draftDays: [BusinessDate: [DraftPlanItem]] = [:]
+    @State private var planMessage: String?
 
     public init(session: AppSession) {
         self.session = session
@@ -26,13 +30,16 @@ public struct WeeklyPlanView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 180)
                 DCButton("和上周一样", kind: .secondary) {
-                    session.banner = "复用上周会先预览，确认后再写入草稿"
+                    Task { await copyLastWeek() }
                 }
                 .frame(width: 160)
                 DCButton("安排好啦") {
-                    session.banner = "整周提交会带版本号，冲突时保留草稿"
+                    Task { await savePlan() }
                 }
                 .frame(width: 140)
+            }
+            if let planMessage {
+                DCDegradedBanner(planMessage)
             }
             GeometryReader { proxy in
                 if proxy.size.width >= 900 {
@@ -56,9 +63,16 @@ public struct WeeklyPlanView: View {
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
         .navigationBarHidden(true)
-        .task { await session.refreshWeeklyPlan(nextWeek: showingNextWeek) }
+        .task {
+            await session.refreshActivityTypes()
+            await session.refreshWeeklyPlan(nextWeek: showingNextWeek)
+            rebuildDraft()
+        }
         .onChange(of: showingNextWeek) { _, next in
-            Task { await session.refreshWeeklyPlan(nextWeek: next) }
+            Task {
+                await session.refreshWeeklyPlan(nextWeek: next)
+                rebuildDraft()
+            }
         }
     }
 
@@ -73,27 +87,44 @@ public struct WeeklyPlanView: View {
         return BusinessCalendar.weekDates(starting: start)
     }
 
+    private var selectableTypes: [ActivityTypeDTO] {
+        ActivityTypePolicy.recordableTypes(session.activityTypes)
+    }
+
     private func dayColumn(_ day: BusinessDate) -> some View {
+        let items = draftDays[day] ?? []
         let dto = session.weeklyPlan?.days.first(where: { $0.businessDate == day })
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(BusinessCalendar.weekdayLabel(day))  \(BusinessCalendar.shortMonthDay(day))")
-                .font(.system(size: 16, weight: .semibold))
-            if dto?.isRestDay == true || (dto?.items.isEmpty ?? false) && session.weeklyPlan != nil {
+            Button {
+                selectedDayISO = day.iso
+            } label: {
+                Text("\(BusinessCalendar.weekdayLabel(day))  \(BusinessCalendar.shortMonthDay(day))")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(selectedDayISO == day.iso ? DesignTokens.ColorToken.mustBlue : DesignTokens.ColorToken.ink)
+            }
+            .buttonStyle(.plain)
+            if items.isEmpty {
                 Spacer()
                 DCEmptyState(title: "休息日", detail: "")
                 Spacer()
             } else {
-                ForEach(dto?.items ?? [], id: \.id) { item in
-                    Text(item.name)
-                        .font(DesignTokens.FontToken.caption)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(item.requirementType == "MANDATORY" ? DesignTokens.ColorToken.mustFill : DesignTokens.ColorToken.choiceFill)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                ForEach(items) { item in
+                    Button {
+                        remove(item, from: day)
+                    } label: {
+                        Text(item.name)
+                            .font(DesignTokens.FontToken.caption)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(item.requirementType == "MANDATORY" ? DesignTokens.ColorToken.mustFill : DesignTokens.ColorToken.choiceFill)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(dto?.editable == false)
                 }
             }
             Button {
-                session.navigate(.activityTypeManage)
+                selectedDayISO = day.iso
             } label: {
                 Image(systemName: "plus")
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -105,7 +136,7 @@ public struct WeeklyPlanView: View {
             }
             .dcMinTouch()
             Spacer()
-            Text(summary(dto))
+            Text(summary(day: day, dto: dto, items: items))
                 .font(.system(size: 12))
                 .foregroundStyle(DesignTokens.ColorToken.secondary)
         }
@@ -131,24 +162,113 @@ public struct WeeklyPlanView: View {
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                 }
-                HStack {
-                    ForEach(["钢琴", "舞蹈", "跳绳", "颠球", "数学", "英文"], id: \.self) { name in
-                        Text(name)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(selectableTypes, id: \.id) { type in
+                            Button(type.name) {
+                                add(type)
+                            }
                             .padding(.horizontal, 14)
                             .frame(height: 48)
                             .background(DesignTokens.ColorToken.paperSoft)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .disabled(!type.isActive)
+                        }
+                        Button("＋ 我的项目") { session.navigate(.activityTypeManage) }
+                            .dcMinTouch()
                     }
-                    Button("＋ 我的项目") { session.navigate(.activityTypeManage) }
-                        .dcMinTouch()
                 }
             }
         }
     }
 
-    private func summary(_ day: WeeklyPlanDayDTO?) -> String {
-        guard let day else { return "还没有安排" }
-        if day.isRestDay { return "休息日" }
-        return "必打卡 \(day.mandatoryCount) 项\n池中 \(day.poolCount) 选 \(day.expectedDrawCount)"
+    private func summary(day: BusinessDate, dto: WeeklyPlanDayDTO?, items: [DraftPlanItem]) -> String {
+        if items.isEmpty { return "休息日" }
+        let mandatory = items.filter { $0.requirementType == "MANDATORY" }.count
+        let pool = items.filter { $0.requirementType != "MANDATORY" }.count
+        let draw = dto?.expectedDrawCount ?? (pool == 0 ? 0 : 1)
+        return "必打卡 \(mandatory) 项\n池中 \(pool) 选 \(draw)"
     }
+
+    private func add(_ type: ActivityTypeDTO) {
+        guard type.isActive else {
+            planMessage = "停用的项目不能再排进计划"
+            return
+        }
+        let day = days.first(where: { $0.iso == selectedDayISO }) ?? days.first
+        guard let day else { return }
+        var items = draftDays[day] ?? []
+        if items.contains(where: { $0.activityTypeId == type.id }) { return }
+        items.append(
+            DraftPlanItem(
+                activityTypeId: type.id,
+                name: type.name,
+                requirementType: poolIsOptional ? "OPTIONAL_POOL" : "MANDATORY"
+            )
+        )
+        draftDays[day] = items
+        planMessage = nil
+    }
+
+    private func remove(_ item: DraftPlanItem, from day: BusinessDate) {
+        draftDays[day] = (draftDays[day] ?? []).filter { $0.id != item.id }
+    }
+
+    private func rebuildDraft() {
+        var next: [BusinessDate: [DraftPlanItem]] = [:]
+        for day in session.weeklyPlan?.days ?? [] {
+            let visible = ActivityVisibilityPolicy.visibleWeeklyItems(day.items)
+            next[day.businessDate] = visible.map {
+                DraftPlanItem(activityTypeId: $0.activityTypeId, name: $0.name, requirementType: $0.requirementType)
+            }
+        }
+        draftDays = next
+        selectedDayISO = selectedDayISO ?? days.first?.iso
+    }
+
+    private func copyLastWeek() async {
+        guard let weekStart = session.weeklyPlan?.weekStart ?? days.first else { return }
+        if let preview = await session.copyWeeklyPlanPreview(weekStart: weekStart) {
+            var next: [BusinessDate: [DraftPlanItem]] = [:]
+            let catalog = selectableTypes
+            for day in preview.days {
+                next[day.businessDate] = day.items.compactMap { item in
+                    guard let type = catalog.first(where: { $0.id == item.activityTypeId }) else { return nil }
+                    return DraftPlanItem(activityTypeId: type.id, name: type.name, requirementType: item.requirementType)
+                }
+            }
+            draftDays = next
+            planMessage = preview.skippedInactiveCount > 0 ? "已经跳过停用或失效的项目" : "已按上周安排填好，确认后点「安排好啦」"
+        }
+    }
+
+    private func savePlan() async {
+        guard let plan = session.weeklyPlan else {
+            planMessage = "周计划暂时读不到，草稿还在"
+            return
+        }
+        let payload = days.map { day in
+            PutWeeklyPlanDay(
+                businessDate: day,
+                items: (draftDays[day] ?? []).map {
+                    PutWeeklyPlanItem(activityTypeId: $0.activityTypeId, requirementType: $0.requirementType)
+                }
+            )
+        }
+        if let message = await session.saveWeeklyPlan(weekStart: plan.weekStart, version: plan.version, days: payload) {
+            planMessage = message
+            await session.refreshActivityTypes()
+            rebuildDraft()
+            return
+        }
+        planMessage = "这一周已经安排好啦"
+        rebuildDraft()
+    }
+}
+
+private struct DraftPlanItem: Identifiable, Hashable {
+    var activityTypeId: String
+    var name: String
+    var requirementType: String
+    var id: String { "\(activityTypeId)-\(requirementType)" }
 }

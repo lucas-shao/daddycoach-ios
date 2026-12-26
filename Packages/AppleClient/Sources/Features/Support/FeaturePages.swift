@@ -30,9 +30,10 @@ public struct CapabilityProbeView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("阶段 0 设备能力").font(DesignTokens.FontToken.cardTitle)
-            Text("相机权限：\(session.camera.currentPermission().rawValue)")
+            if CameraPermissionPolicy.showsCameraPermissionUI() {
+                Text("相机权限：\(session.camera.currentPermission().rawValue)")
+            }
             Text("端侧中文识别：\(session.recognizer.isOnDeviceAvailable(locale: "zh-CN") ? "可用" : "不可用")")
-            Text("端侧英文识别：\(session.recognizer.isOnDeviceAvailable(locale: "en-US") ? "可用" : "不可用")")
             DCButton("探测通知") {
                 Task { _ = await session.notifications.requestAuthorization() }
             }

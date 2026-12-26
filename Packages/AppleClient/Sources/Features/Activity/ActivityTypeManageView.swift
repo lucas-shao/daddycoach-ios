@@ -60,7 +60,7 @@ public struct ActivityTypeManageView: View {
     }
 
     private var catalog: [ActivityTypeDTO] {
-        ActivityTypePolicy.sortedCatalog(session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog)
+        ActivityTypePolicy.catalogForManagement(session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog)
     }
 
     private func section(title: String, items: [ActivityTypeDTO]) -> some View {

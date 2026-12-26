@@ -90,7 +90,7 @@ public enum JobStatus: String, Codable, Sendable, Hashable {
     case queued, running, succeeded, failed, timeout
 }
 
-/// 契约 §5.9 / §8.2：jobType 统一枚举，数学引导任务使用 MATH_GUIDE。
+/// 契约 §5.9 / §8.2：jobType 统一枚举，引导任务使用 MATH_GUIDE。
 public enum JobType: String, Codable, Sendable, Hashable, CaseIterable {
     case recognitionOCR = "RECOGNITION_OCR"
     case mathGuide = "MATH_GUIDE"

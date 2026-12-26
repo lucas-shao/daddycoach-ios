@@ -39,7 +39,10 @@ public actor OutboxProcessor {
             safety += 1
             let now = clock.now()
             let items = ((try? store.loadAll()) ?? []).compactMap(item(from:))
-            guard var current = OutboxScheduler.nextSendable(items: items, now: now) else { break }
+            let sendable = FeatureFlags.learningEnabled
+                ? items
+                : items.filter { !LearningRouteGuard.isLearningRequestPath($0.path) }
+            guard var current = OutboxScheduler.nextSendable(items: sendable, now: now) else { break }
             current = OutboxStateMachine.reduce(item: current, event: .beginSend, now: now)
             try? store.upsert(record(from: current))
             do {

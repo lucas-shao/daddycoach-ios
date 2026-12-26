@@ -69,6 +69,9 @@ echo "== required sources =="
 required_files=(
   Packages/Core/Package.swift
   Packages/Core/Sources/Domain/BusinessDate.swift
+  Packages/Core/Sources/Domain/FeatureFlags.swift
+  Packages/Core/Sources/Algorithms/MVPCheckinPolicy.swift
+  Packages/Core/Tests/CoreTests/MVPCheckinPolicyTests.swift
   Packages/Core/Sources/Wire/HTTPContract.swift
   Packages/Core/Sources/Algorithms/OutboxStateMachine.swift
   Packages/Core/Sources/Algorithms/OutboxScheduler.swift
@@ -125,6 +128,8 @@ required_files=(
   Packages/AppleClient/Sources/Features/Challenge/ChallengeViews.swift
   Packages/AppleClient/Sources/Features/English/EnglishViews.swift
   Packages/AppleClient/Sources/Features/Settings/SettingsViews.swift
+  Packages/AppleClient/Sources/Features/Support/LearningCopy.swift
+  Packages/AppleClient/Sources/Repositories/RecordMetricsSnapshot.swift
   Packages/AppleClient/Sources/MediaAudio/ImageCropper.swift
   App/DaddyCoachApp.swift
 )

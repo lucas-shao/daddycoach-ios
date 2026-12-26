@@ -50,12 +50,12 @@ public struct GrowthDailyDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header(detail)
                     summaryCards(detail)
-                    planCard(title: "必打卡", items: detail.mandatory, tone: .must)
-                    planCard(title: "今日选择", items: detail.optional, tone: .choice)
-                    if let summary = GrowthDailyDetailPolicy.incompleteSummary(mandatory: detail.mandatory, optional: detail.optional) {
+                    planCard(title: "必打卡", items: visibleItems(detail.mandatory), tone: .must)
+                    planCard(title: "今日选择", items: visibleItems(detail.optional), tone: .choice)
+                    if let summary = GrowthDailyDetailPolicy.incompleteSummary(mandatory: visibleItems(detail.mandatory), optional: visibleItems(detail.optional)) {
                         DCDegradedBanner(summary)
                     }
-                    if detail.mandatory.isEmpty && detail.optional.isEmpty {
+                    if visibleItems(detail.mandatory).isEmpty && visibleItems(detail.optional).isEmpty {
                         let empty = GrowthDailyDetailPolicy.emptyDayMessage(status: detail.checkIn.status)
                         DCEmptyState(title: empty.title, detail: empty.detail)
                     }
@@ -152,18 +152,6 @@ public struct GrowthDailyDetailView: View {
     private func sideColumn(_ detail: CheckInDetailDTO, date: BusinessDate) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let challenge = detail.challenge {
-                    DCCard {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("今日挑战").font(DesignTokens.FontToken.cardTitle)
-                            Text("自愿参加").font(DesignTokens.FontToken.caption).foregroundStyle(DesignTokens.ColorToken.secondary)
-                            Text("完成 \(challenge.completed) 道 · 首次答对")
-                            Text("知识点按当天挑战记录展示")
-                                .font(DesignTokens.FontToken.caption)
-                                .foregroundStyle(DesignTokens.ColorToken.secondary)
-                        }
-                    }
-                }
                 DCCard {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("兴趣与运动").font(DesignTokens.FontToken.cardTitle)
@@ -171,7 +159,7 @@ public struct GrowthDailyDetailView: View {
                             Text("这一天还没有兴趣运动记录")
                                 .foregroundStyle(DesignTokens.ColorToken.secondary)
                         } else {
-                            ForEach(detail.activities, id: \.id) { activity in
+                            ForEach(visibleActivities(detail.activities), id: \.id) { activity in
                                 HStack {
                                     Text(activity.name ?? catalogName(activity.activityTypeId))
                                     Spacer()
@@ -202,6 +190,21 @@ public struct GrowthDailyDetailView: View {
                     )
                 }
             }
+        }
+    }
+
+    private func visibleItems(_ items: [CheckInDetailItemDTO]) -> [CheckInDetailItemDTO] {
+        ActivityVisibilityPolicy.visibleCheckInItems(
+            items,
+            catalog: session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
+        )
+    }
+
+    private func visibleActivities(_ items: [CheckInActivityDTO]) -> [CheckInActivityDTO] {
+        guard !FeatureFlags.learningEnabled else { return items }
+        return items.filter { item in
+            let name = item.name ?? catalogName(item.activityTypeId)
+            return !ActivityVisibilityPolicy.isLearningPlanItem(code: "", name: name)
         }
     }
 

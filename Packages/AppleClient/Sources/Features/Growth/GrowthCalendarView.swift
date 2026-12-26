@@ -253,21 +253,13 @@ public struct GrowthCalendarView: View {
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                 } else if let detail = selectedDetail {
-                    summaryItems(title: "必打卡", items: detail.mandatory, tone: .must)
-                    summaryItems(title: "今日选择", items: detail.optional, tone: .choice)
-                    if detail.mandatory.isEmpty && detail.optional.isEmpty {
+                    summaryItems(title: "必打卡", items: visibleItems(detail.mandatory), tone: .must)
+                    summaryItems(title: "今日选择", items: visibleItems(detail.optional), tone: .choice)
+                    if visibleItems(detail.mandatory).isEmpty && visibleItems(detail.optional).isEmpty {
                         let empty = GrowthDailyDetailPolicy.emptyDayMessage(status: detail.checkIn.status)
                         Text(empty.title)
                             .font(DesignTokens.FontToken.body)
                         Text(empty.detail)
-                            .font(DesignTokens.FontToken.caption)
-                            .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    }
-                    if let challenge = detail.challenge {
-                        Text("今日挑战 · 自愿参加")
-                            .font(DesignTokens.FontToken.caption)
-                            .foregroundStyle(DesignTokens.ColorToken.challenge)
-                        Text("完成 \(challenge.completed)/\(challenge.total)")
                             .font(DesignTokens.FontToken.caption)
                             .foregroundStyle(DesignTokens.ColorToken.secondary)
                     }
@@ -298,6 +290,13 @@ public struct GrowthCalendarView: View {
     private var selectedStatus: String {
         monthPayload?.days.first(where: { $0.businessDate == selectedDate })?.status
             ?? CheckInStatus.unplanned.rawValue
+    }
+
+    private func visibleItems(_ items: [CheckInDetailItemDTO]) -> [CheckInDetailItemDTO] {
+        ActivityVisibilityPolicy.visibleCheckInItems(
+            items,
+            catalog: session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
+        )
     }
 
     private func summaryItems(title: String, items: [CheckInDetailItemDTO], tone: DCBadge.Tone) -> some View {

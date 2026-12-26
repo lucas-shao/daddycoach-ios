@@ -123,7 +123,9 @@ extension AppSession {
             cursor = page.nextCursor
             pages += 1
         } while cursor != nil && pages < ActivityHistoryPolicy.maxPages
-        return ActivityHistoryPolicy.sorted(items)
+        return ActivityHistoryPolicy.sorted(
+            ActivityVisibilityPolicy.visibleRecords(items, catalog: activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog)
+        )
     }
 
     public func correctActivityRecord(id: String, version: Int, value: Int?, outlierConfirmToken: String? = nil) async -> (String?, String?) {

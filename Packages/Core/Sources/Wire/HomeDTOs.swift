@@ -74,12 +74,43 @@ public struct HomePlanItemDTO: Codable, Sendable, Hashable {
     public var status: String
     public var explained: Bool
     public var completedLater: Bool
+
+    public init(
+        planItemId: String,
+        activityTypeId: String,
+        code: String,
+        name: String,
+        status: String,
+        explained: Bool,
+        completedLater: Bool
+    ) {
+        self.planItemId = planItemId
+        self.activityTypeId = activityTypeId
+        self.code = code
+        self.name = name
+        self.status = status
+        self.explained = explained
+        self.completedLater = completedLater
+    }
 }
 
 public struct HomePlanDTO: Codable, Sendable {
     public var state: String
     public var mandatory: [HomePlanItemDTO]
     public var optional: [HomePlanItemDTO]
+
+    public init(state: String, mandatory: [HomePlanItemDTO], optional: [HomePlanItemDTO]) {
+        self.state = state
+        self.mandatory = mandatory
+        self.optional = optional
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        state = try container.decodeIfPresent(String.self, forKey: .state) ?? "unplanned"
+        mandatory = try container.decodeIfPresent([HomePlanItemDTO].self, forKey: .mandatory) ?? []
+        optional = try container.decodeIfPresent([HomePlanItemDTO].self, forKey: .optional) ?? []
+    }
 }
 
 public struct CheckInDTO: Codable, Sendable, Hashable {
@@ -134,6 +165,19 @@ public struct HomeChallengeDTO: Codable, Sendable {
     public var available: Bool
     public var total: Int
     public var completed: Int
+
+    public init(available: Bool = false, total: Int, completed: Int) {
+        self.available = available
+        self.total = total
+        self.completed = completed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? false
+        total = try container.decodeIfPresent(Int.self, forKey: .total) ?? 0
+        completed = try container.decodeIfPresent(Int.self, forKey: .completed) ?? 0
+    }
 }
 
 public struct HomeResumeDTO: Codable, Sendable {
@@ -149,8 +193,55 @@ public struct HomeDTO: Codable, Sendable {
     public var checkIn: CheckInDTO
     public var optionalAssignment: HomeOptionalAssignmentDTO?
     public var incompleteReasons: [HomeIncompleteReasonDTO]
-    public var challenge: HomeChallengeDTO
+    public var challenge: HomeChallengeDTO?
     public var resume: HomeResumeDTO?
+    public var mathSummary: JSONValue?
+    public var englishSummary: JSONValue?
+    public var challengeSummary: JSONValue?
+
+    public init(
+        businessDate: BusinessDate,
+        greeting: GreetingDTO,
+        dadNote: DadNoteDTO?,
+        plan: HomePlanDTO,
+        checkIn: CheckInDTO,
+        optionalAssignment: HomeOptionalAssignmentDTO?,
+        incompleteReasons: [HomeIncompleteReasonDTO],
+        challenge: HomeChallengeDTO?,
+        resume: HomeResumeDTO?,
+        mathSummary: JSONValue? = nil,
+        englishSummary: JSONValue? = nil,
+        challengeSummary: JSONValue? = nil
+    ) {
+        self.businessDate = businessDate
+        self.greeting = greeting
+        self.dadNote = dadNote
+        self.plan = plan
+        self.checkIn = checkIn
+        self.optionalAssignment = optionalAssignment
+        self.incompleteReasons = incompleteReasons
+        self.challenge = challenge
+        self.resume = resume
+        self.mathSummary = mathSummary
+        self.englishSummary = englishSummary
+        self.challengeSummary = challengeSummary
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        businessDate = try container.decode(BusinessDate.self, forKey: .businessDate)
+        greeting = try container.decode(GreetingDTO.self, forKey: .greeting)
+        dadNote = try container.decodeIfPresent(DadNoteDTO.self, forKey: .dadNote)
+        plan = try container.decode(HomePlanDTO.self, forKey: .plan)
+        checkIn = try container.decode(CheckInDTO.self, forKey: .checkIn)
+        optionalAssignment = try container.decodeIfPresent(HomeOptionalAssignmentDTO.self, forKey: .optionalAssignment)
+        incompleteReasons = try container.decodeIfPresent([HomeIncompleteReasonDTO].self, forKey: .incompleteReasons) ?? []
+        challenge = try container.decodeIfPresent(HomeChallengeDTO.self, forKey: .challenge)
+        resume = try container.decodeIfPresent(HomeResumeDTO.self, forKey: .resume)
+        mathSummary = try container.decodeIfPresent(JSONValue.self, forKey: .mathSummary)
+        englishSummary = try container.decodeIfPresent(JSONValue.self, forKey: .englishSummary)
+        challengeSummary = try container.decodeIfPresent(JSONValue.self, forKey: .challengeSummary)
+    }
 }
 
 public struct GreetingsTodayDTO: Codable, Sendable {
@@ -465,6 +556,10 @@ public struct CheckInDetailDTO: Codable, Sendable {
     public var activities: [CheckInActivityDTO]
     public var challenge: CheckInChallengeDTO?
     public var dadNote: DadNoteDTO?
+    public var mathSummary: JSONValue?
+    public var englishSummary: JSONValue?
+    public var challengeSummary: JSONValue?
+    public var learningSummary: JSONValue?
 
     public init(
         businessDate: BusinessDate,
@@ -473,7 +568,11 @@ public struct CheckInDetailDTO: Codable, Sendable {
         optional: [CheckInDetailItemDTO],
         activities: [CheckInActivityDTO],
         challenge: CheckInChallengeDTO?,
-        dadNote: DadNoteDTO?
+        dadNote: DadNoteDTO?,
+        mathSummary: JSONValue? = nil,
+        englishSummary: JSONValue? = nil,
+        challengeSummary: JSONValue? = nil,
+        learningSummary: JSONValue? = nil
     ) {
         self.businessDate = businessDate
         self.checkIn = checkIn
@@ -482,6 +581,10 @@ public struct CheckInDetailDTO: Codable, Sendable {
         self.activities = activities
         self.challenge = challenge
         self.dadNote = dadNote
+        self.mathSummary = mathSummary
+        self.englishSummary = englishSummary
+        self.challengeSummary = challengeSummary
+        self.learningSummary = learningSummary
     }
 
     public init(from decoder: Decoder) throws {
@@ -493,5 +596,9 @@ public struct CheckInDetailDTO: Codable, Sendable {
         activities = try container.decodeIfPresent([CheckInActivityDTO].self, forKey: .activities) ?? []
         challenge = try container.decodeIfPresent(CheckInChallengeDTO.self, forKey: .challenge)
         dadNote = try container.decodeIfPresent(DadNoteDTO.self, forKey: .dadNote)
+        mathSummary = try container.decodeIfPresent(JSONValue.self, forKey: .mathSummary)
+        englishSummary = try container.decodeIfPresent(JSONValue.self, forKey: .englishSummary)
+        challengeSummary = try container.decodeIfPresent(JSONValue.self, forKey: .challengeSummary)
+        learningSummary = try container.decodeIfPresent(JSONValue.self, forKey: .learningSummary)
     }
 }

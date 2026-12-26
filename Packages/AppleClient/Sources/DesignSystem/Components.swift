@@ -27,11 +27,13 @@ public struct DCButton: View {
 
     private let title: String
     private let kind: Kind
+    private let enabled: Bool
     private let action: () -> Void
 
-    public init(_ title: String, kind: Kind = .primary, action: @escaping () -> Void) {
+    public init(_ title: String, kind: Kind = .primary, enabled: Bool = true, action: @escaping () -> Void) {
         self.title = title
         self.kind = kind
+        self.enabled = enabled
         self.action = action
     }
 
@@ -47,6 +49,8 @@ public struct DCButton: View {
         }
         .buttonStyle(.plain)
         .dcMinTouch()
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.55)
     }
 
     private var background: Color {
