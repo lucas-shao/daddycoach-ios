@@ -26,6 +26,9 @@ public struct RootView: View {
         .sheet(item: overlayBinding) { route in
             overlayView(route)
         }
+        .fullScreenCover(item: shareCardBinding) { _ in
+            ShareCardPreviewView(session: session)
+        }
         .overlay(alignment: .top) {
             if let toast = session.recordToast {
                 Text(toast)
@@ -40,11 +43,14 @@ public struct RootView: View {
             }
         }
         .task {
+            ShareCardFonts.registerIfPresent()
             if session.isBound {
                 session.sanitizeNavigationForFeatureFlags()
                 await session.refreshBootstrap()
                 await session.loadDadAvatarImage()
                 await session.refreshHome()
+                await session.refreshTodayActivityRecords()
+                session.refreshPlanCompletePrompt()
                 await session.migrateAndDrainOutbox()
             }
         }
@@ -57,6 +63,19 @@ public struct RootView: View {
         Binding(
             get: { session.overlay },
             set: { session.overlay = $0 }
+        )
+    }
+
+    private var shareCardBinding: Binding<ShareCardPresentation?> {
+        Binding(
+            get: { session.shareCardPresentation },
+            set: { newValue in
+                if newValue == nil {
+                    session.dismissShareCard()
+                } else {
+                    session.shareCardPresentation = newValue
+                }
+            }
         )
     }
 

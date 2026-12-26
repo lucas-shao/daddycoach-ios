@@ -157,6 +157,19 @@ public struct ActivityHistoryView: View {
             } else {
                 DCButton("删除", kind: .secondary) { confirmDelete = true }
             }
+            if ShareCardPolicy.canOfferSingleEntry(
+                record: ShareCardPolicy.recordSnapshot(from: record),
+                catalog: session.shareCatalog
+            ) {
+                DCButton(ShareCardPolicy.generateSingleCard, kind: .secondary) {
+                    selectedRecord = nil
+                    session.presentSingleShareCard(record: record)
+                }
+                DCButton(ShareCardPolicy.generateDailyCard, kind: .secondary) {
+                    selectedRecord = nil
+                    session.presentDailyShareCard(date: record.businessDate, records: records.filter { $0.businessDate == record.businessDate })
+                }
+            }
             DCButton("先不改", kind: .secondary) { selectedRecord = nil }
         }
         .padding(28)

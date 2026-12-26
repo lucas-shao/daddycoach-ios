@@ -69,12 +69,15 @@ public struct RecordPickerView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("今天已记录")
                 .font(DesignTokens.FontToken.cardTitle)
-            if session.todayActivityRecords.isEmpty {
+            if session.mergedTodayRecords().isEmpty {
                 Text(RecordPresentationPolicy.emptyTodayCopy)
                     .font(DesignTokens.FontToken.caption)
                     .foregroundStyle(DesignTokens.ColorToken.secondary)
             } else {
-                ForEach(session.todayActivityRecords, id: \.id) { record in
+                let records = session.mergedTodayRecords()
+                let snapshots = records.map { ShareCardPolicy.recordSnapshot(from: $0, confirmation: session.confirmation(for: $0)) }
+                let latestId = ShareCardPolicy.latestRecordId(in: snapshots)
+                ForEach(records, id: \.id) { record in
                     HStack {
                         Text(ActivityHistoryPolicy.displayName(for: record, catalog: catalog))
                         Spacer()
@@ -85,6 +88,26 @@ public struct RecordPickerView: View {
                                 metricType: catalog.first(where: { $0.id == record.activityTypeId })?.metricType
                             )
                         )
+                        if record.id == latestId {
+                            Button("改一下") { session.navigate(.activityHistory) }
+                                .font(DesignTokens.FontToken.caption)
+                                .dcMinTouch()
+                            if let snapshot = snapshots.first(where: { $0.id == record.id }),
+                               ShareCardPolicy.showsPersistentShareButton(record: snapshot, latestId: latestId, catalog: session.shareCatalog) {
+                                Button(ShareCardPolicy.compactSingleCard) {
+                                    session.presentSingleShareCard(record: record, confirmation: session.confirmation(for: record))
+                                }
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 48)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(DesignTokens.ColorToken.dad, lineWidth: 1)
+                                )
+                                .accessibilityLabel("生成打卡图，\(ActivityHistoryPolicy.displayName(for: record, catalog: catalog)) \(RecordPresentationPolicy.scoreText(value: record.value, unit: record.unit, metricType: catalog.first(where: { $0.id == record.activityTypeId })?.metricType))")
+                            }
+                        }
                     }
                     .font(DesignTokens.FontToken.body)
                 }
