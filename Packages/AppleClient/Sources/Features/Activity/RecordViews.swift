@@ -10,8 +10,16 @@ public struct RecordPickerView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("记一下 · 兴趣与运动")
-                .font(DesignTokens.FontToken.planTitle)
+            HStack {
+                Text("记一下 · 兴趣与运动")
+                    .font(DesignTokens.FontToken.planTitle)
+                Spacer()
+                Button(RecordPresentationPolicy.historyEntryTitle) {
+                    session.navigate(.activityHistory)
+                }
+                .dcMinTouch()
+                .accessibilityIdentifier("record.history.entry")
+            }
             Text("想记哪一项？计划外多练的也可以记，不会影响今天的进度")
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.secondary)
@@ -25,7 +33,7 @@ public struct RecordPickerView: View {
                                 .font(.system(size: 32))
                                 .foregroundStyle(DesignTokens.ColorToken.dad)
                             Text(type.name).font(DesignTokens.FontToken.body).foregroundStyle(DesignTokens.ColorToken.ink)
-                            Text(subtitle(for: type))
+                            Text(RecordPresentationPolicy.pickerSubtitle(code: type.code, metricType: type.metricType, unit: type.unit))
                                 .font(DesignTokens.FontToken.caption)
                                 .foregroundStyle(DesignTokens.ColorToken.secondary)
                         }
@@ -41,15 +49,15 @@ public struct RecordPickerView: View {
                 Button("＋ 我的项目") { session.navigate(.activityTypeManage) }
                     .dcMinTouch()
                 Spacer()
-                Text("今天已记录：钢琴 25 分钟")
-                    .font(DesignTokens.FontToken.caption)
-                    .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    .opacity(session.home?.plan.mandatory.contains(where: { $0.code == "piano" && $0.status == "completed" }) == true ? 1 : 0)
             }
+            todayRecords
         }
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
-        .task { await session.refreshActivityTypes() }
+        .task {
+            await session.refreshActivityTypes()
+            await session.refreshTodayActivityRecords()
+        }
         .navigationTitle("记一下")
     }
 
@@ -57,17 +65,36 @@ public struct RecordPickerView: View {
         ActivityTypePolicy.recordableTypes(session.activityTypes)
     }
 
-    private func subtitle(for type: ActivityTypeDTO) -> String {
-        switch type.metricType {
-        case "count":
-            return type.unit == "次" ? "记连续做了多少次" : "记连续跳了多少个"
-        case "completion":
-            return "完成后点一下确认"
-        default:
-            return "记练习了多少分钟"
+    private var todayRecords: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("今天已记录")
+                .font(DesignTokens.FontToken.cardTitle)
+            if session.todayActivityRecords.isEmpty {
+                Text(RecordPresentationPolicy.emptyTodayCopy)
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.secondary)
+            } else {
+                ForEach(session.todayActivityRecords, id: \.id) { record in
+                    HStack {
+                        Text(ActivityHistoryPolicy.displayName(for: record, catalog: catalog))
+                        Spacer()
+                        Text(
+                            RecordPresentationPolicy.scoreText(
+                                value: record.value,
+                                unit: record.unit,
+                                metricType: catalog.first(where: { $0.id == record.activityTypeId })?.metricType
+                            )
+                        )
+                    }
+                    .font(DesignTokens.FontToken.body)
+                }
+            }
         }
     }
 
+    private var catalog: [ActivityTypeDTO] {
+        session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
+    }
 }
 
 public struct RecordActivityView: View {
@@ -76,6 +103,10 @@ public struct RecordActivityView: View {
     let planItemId: String?
     let source: RecordSource
     @State private var digits = "0"
+    @State private var lastCaption = RecordPresentationPolicy.firstRecordCopy
+    @State private var bestCaption: String?
+    @State private var metricsError: String?
+    @State private var metricsLoading = false
 
     public init(session: AppSession, activityTypeId: String, planItemId: String?, source: RecordSource) {
         self.session = session
@@ -123,11 +154,7 @@ public struct RecordActivityView: View {
                             Button("+") { adjust(1) }.dcMinTouch()
                         }
                     }
-                    HStack {
-                        metric("上次记录", "—")
-                        metric("我的最好成绩", "—")
-                        metric("完成时间", "今天")
-                    }
+                    metricsRow
                     if let hint = session.lastActivityHint {
                         DCDegradedBanner(hint)
                     }
@@ -150,14 +177,15 @@ public struct RecordActivityView: View {
                         Image(systemName: "delete.left")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
-                    DCButton("记好啦", kind: .dad) {
+                    DCButton(session.isSavingActivity ? "正在记下…" : "记好啦", kind: .dad, enabled: !session.isSavingActivity) {
                         Task {
                             await session.submitActivityRecord(
-                                activityTypeId: activityTypeId,
-                                value: Int(digits),
+                                activityTypeId: resolvedTypeId,
+                                value: type?.metricType == "completion" ? nil : Int(digits),
                                 planItemId: planItemId,
                                 metricType: type?.metricType ?? "minutes"
                             )
+                            await reloadMetrics()
                         }
                     }
                 }
@@ -167,11 +195,42 @@ public struct RecordActivityView: View {
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
         .navigationTitle(source == .optional ? "记一下 · \(type?.name ?? "")" : "记一下")
-        .task { await session.refreshActivityTypes() }
+        .task(id: activityTypeId) {
+            await session.refreshActivityTypes()
+            await reloadMetrics()
+        }
+    }
+
+    @ViewBuilder
+    private var metricsRow: some View {
+        if metricsLoading {
+            DCLoadingState("正在读取上次记录…")
+        } else if let metricsError {
+            VStack(alignment: .leading, spacing: 8) {
+                DCDegradedBanner(metricsError)
+                DCButton("再试一次", kind: .secondary) {
+                    Task { await reloadMetrics() }
+                }
+                .frame(width: 160)
+            }
+        } else {
+            HStack {
+                metric("上次记录", lastCaption)
+                if let bestCaption {
+                    metric("我的最好成绩", bestCaption)
+                }
+                metric("完成时间", "今天")
+            }
+        }
     }
 
     private var type: ActivityTypeDTO? {
         session.activityTypes.first(where: { $0.id == activityTypeId || $0.code == activityTypeId })
+            ?? session.activityTypeCatalog.first(where: { $0.id == activityTypeId || $0.code == activityTypeId })
+    }
+
+    private var resolvedTypeId: String {
+        type?.id ?? activityTypeId
     }
 
     private var unit: String {
@@ -193,5 +252,20 @@ public struct RecordActivityView: View {
             Text(value).font(DesignTokens.FontToken.body)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func reloadMetrics() async {
+        metricsLoading = true
+        metricsError = nil
+        lastCaption = RecordPresentationPolicy.firstRecordCopy
+        bestCaption = type?.pbEnabled == false ? nil : RecordPresentationPolicy.firstRecordCopy
+        do {
+            let snapshot = try await session.loadRecordMetrics(activityTypeId: resolvedTypeId)
+            lastCaption = snapshot.lastCaption
+            bestCaption = snapshot.bestCaption
+        } catch {
+            metricsError = "上次记录暂时读不出来，请再试一次"
+        }
+        metricsLoading = false
     }
 }

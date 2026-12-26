@@ -4,9 +4,6 @@ public enum ProductCopy {
     /// B4 统一安抚文案。服务端 successMessage 缺失或为空时使用。
     public static let incompleteReasonSuccess = "谢谢你告诉爸爸，今天辛苦啦，先休息一下吧"
 
-    /// B3 换题确认。
-    public static let mathSwitchConfirm = "要换一道新题吗？刚才这道题会自动帮你保存"
-
     public static let restDay = "今天休息"
     public static let unplanned = "还没有安排"
     public static let waitingSync = "等待同步"
@@ -18,9 +15,6 @@ public enum ProductCopy {
     public static let reminderLockScreen = "今天的小目标准备好啦，来看看吧！"
     public static let firstPBEmpty = "等你来记录第一次"
     public static let swapUsed = "今天的换一换已经用过啦"
-    public static let challengeSkip = "先不做了"
-    public static let challengeLater = "今天先到这里"
-    public static let englishUntrusted = "这次先听回放，再慢慢跟读一遍就好。"
     public static let timeAnomalyKeep = "保留记录时间"
     public static let timeAnomalyServer = "改用服务器时间"
 

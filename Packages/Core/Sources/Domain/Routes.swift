@@ -90,4 +90,8 @@ public enum HomeEntry: String, CaseIterable, Sendable {
         case .recordBottom: return .recordPicker
         }
     }
+
+    public var resolvedDestination: AppRoute {
+        LearningRouteGuard.resolvedHomeEntry(self)
+    }
 }

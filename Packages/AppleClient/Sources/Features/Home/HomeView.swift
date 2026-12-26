@@ -26,24 +26,11 @@ public struct HomeView: View {
                     if wide {
                         HStack(alignment: .top, spacing: DesignTokens.Space.columnGap) {
                             greetingColumn
-                            if session.home?.dadNote != nil {
-                                noteColumn
-                            }
-                        }
-                        HStack(alignment: .top, spacing: DesignTokens.Space.columnGap) {
-                            planCard
-                            VStack(spacing: 16) {
-                                challengeCard
-                                incompleteCard
-                            }
-                            .frame(maxWidth: 360)
+                            rightColumn
                         }
                     } else {
                         greetingColumn
-                        if session.home?.dadNote != nil { noteColumn }
-                        planCard
-                        challengeCard
-                        incompleteCard
+                        rightColumn
                     }
                 }
                 .padding(.horizontal, wide ? DesignTokens.Space.landscapeMargin : 20)
@@ -63,6 +50,18 @@ public struct HomeView: View {
         }
     }
 
+    private var rightColumn: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if session.home?.dadNote != nil {
+                noteColumn
+            }
+            planCard
+            todayRecordsCard
+            incompleteCard
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
     private var header: some View {
         HStack {
             Image(systemName: "sun.max.fill").foregroundStyle(DesignTokens.ColorToken.honey)
@@ -76,6 +75,7 @@ public struct HomeView: View {
             headerLink("我的周计划", icon: "calendar") { session.navigate(.weeklyPlan) }
             headerLink("成长记录", icon: "leaf") { session.navigate(.growthCalendar) }
             headerLink("设置", icon: "gearshape") { session.navigate(.settings) }
+                .accessibilityIdentifier("home.settings")
         }
     }
 
@@ -146,17 +146,69 @@ public struct HomeView: View {
                     DCButton("去安排周计划", kind: .secondary) { session.navigate(.weeklyPlan) }
                 } else {
                     DCBadge("必打卡", tone: .must)
-                    ForEach(session.home?.plan.mandatory ?? [], id: \.planItemId) { item in
+                    ForEach(visibleMandatory, id: \.planItemId) { item in
                         planRow(item, choice: false)
                     }
                     DCBadge("今日选择", tone: .choice)
-                    ForEach(session.home?.plan.optional ?? [], id: \.planItemId) { item in
+                    ForEach(visibleOptional, id: \.planItemId) { item in
                         planRow(item, choice: true)
                     }
                     swapRow
                 }
             }
         }
+    }
+
+    private var visibleMandatory: [HomePlanItemDTO] {
+        ActivityVisibilityPolicy.visibleHomeItems(session.home?.plan.mandatory ?? [])
+    }
+
+    private var visibleOptional: [HomePlanItemDTO] {
+        ActivityVisibilityPolicy.visibleHomeItems(session.home?.plan.optional ?? [])
+    }
+
+    private var todayRecordsCard: some View {
+        DCCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("今日运动记录")
+                        .font(DesignTokens.FontToken.cardTitle)
+                    Spacer()
+                    Button("去记一下") { session.navigate(.recordPicker) }
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.mustBlue)
+                        .dcMinTouch()
+                }
+                if session.todayActivityRecords.isEmpty {
+                    Text("练完一项就可以记在这里，休息日也可以自由记录")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.secondary)
+                } else {
+                    ForEach(session.todayActivityRecords, id: \.id) { record in
+                        HStack {
+                            Text(ActivityHistoryPolicy.displayName(for: record, catalog: catalog))
+                                .font(DesignTokens.FontToken.body)
+                            Spacer()
+                            Text(
+                                RecordPresentationPolicy.scoreText(
+                                    value: record.value,
+                                    unit: record.unit,
+                                    metricType: catalog.first(where: { $0.id == record.activityTypeId })?.metricType
+                                )
+                            )
+                            .font(DesignTokens.FontToken.body)
+                            if record.isBreakthrough {
+                                DCBadge("新纪录", tone: .amber)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var catalog: [ActivityTypeDTO] {
+        session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
     }
 
     private var swapRow: some View {
@@ -188,31 +240,10 @@ public struct HomeView: View {
     }
 
     private var canShowSwap: Bool {
-        guard let item = session.home?.plan.optional.first else { return false }
+        guard let item = visibleOptional.first else { return false }
         if item.status == "completed" || item.explained { return false }
         if session.optionalAssignment?.assignedItems.first?.started == true { return false }
         return true
-    }
-
-    private var challengeCard: some View {
-        DCCard(fill: DesignTokens.ColorToken.challengeFill) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("今日挑战", systemImage: "flag.fill")
-                        .foregroundStyle(DesignTokens.ColorToken.challenge)
-                    Spacer()
-                    Text("自愿参加").font(DesignTokens.FontToken.caption).foregroundStyle(DesignTokens.ColorToken.secondary)
-                }
-                Text("这道题，今天换个样子再试试")
-                    .font(DesignTokens.FontToken.body)
-                if let challenge = session.home?.challenge {
-                    Text("巩固中  \(challenge.completed)/\(max(challenge.total, 1))")
-                        .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(DesignTokens.ColorToken.secondary)
-                }
-                DCButton("想挑战就试试", kind: .secondary) { session.navigate(.dailyChallenge) }
-            }
-        }
     }
 
     private var incompleteCard: some View {
@@ -258,8 +289,6 @@ public struct HomeView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            bottomItem("数学教练", "function", "拍题圈题") { session.navigate(.mathEntry) }
-            bottomItem("英文跟读", "textformat.abc", "拍课本跟读") { session.navigate(.englishEntry) }
             bottomItem("记一下", "square.and.pencil", "兴趣与运动") { session.navigate(.recordPicker) }
             bottomItem("成长记录", "leaf", "我的个人最佳") { session.navigate(.growthCalendar) }
         }
@@ -270,16 +299,10 @@ public struct HomeView: View {
 
     private func planRow(_ item: HomePlanItemDTO, choice: Bool) -> some View {
         Button {
-            if item.code == "english" {
-                session.navigate(.englishEntry)
-            } else if item.code == "math" {
-                session.navigate(.mathEntry)
-            } else {
-                if choice {
-                    Task { await session.startOptionalIfNeeded(planItemId: item.planItemId) }
-                }
-                session.navigate(.recordActivity(activityTypeId: item.activityTypeId, planItemId: item.planItemId, source: choice ? .optional : .plan))
+            if choice {
+                Task { await session.startOptionalIfNeeded(planItemId: item.planItemId) }
             }
+            session.navigate(.recordActivity(activityTypeId: item.activityTypeId, planItemId: item.planItemId, source: choice ? .optional : .plan))
         } label: {
             HStack {
                 Image(systemName: item.status == "completed" ? "checkmark.circle.fill" : "circle")
@@ -297,7 +320,7 @@ public struct HomeView: View {
                 }
                 Spacer()
                 if item.status != "completed" && !item.explained {
-                    Text(actionTitle(item))
+                    Text("开始")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
@@ -318,12 +341,6 @@ public struct HomeView: View {
         }
         .buttonStyle(.plain)
         .dcMinTouch()
-    }
-
-    private func actionTitle(_ item: HomePlanItemDTO) -> String {
-        if item.code == "english" { return "开始跟读" }
-        if item.code == "math" { return "开始" }
-        return "开始"
     }
 
     private var avatar: some View {
@@ -397,10 +414,12 @@ public struct HomeView: View {
                 Image(systemName: "chevron.right").foregroundStyle(DesignTokens.ColorToken.secondary)
             }
             .padding(12)
+            .frame(maxWidth: .infinity)
             .background(DesignTokens.ColorToken.surface)
             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous))
         }
         .buttonStyle(.plain)
         .dcMinTouch()
+        .frame(maxWidth: .infinity)
     }
 }

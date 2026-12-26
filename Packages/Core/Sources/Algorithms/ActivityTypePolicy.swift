@@ -130,15 +130,22 @@ public enum ActivityTypePolicy {
     }
 
     public static func recordableTypes(_ types: [ActivityTypeDTO]) -> [ActivityTypeDTO] {
-        types.filter { $0.isActive && $0.code != ActivityCode.math.rawValue && $0.code != ActivityCode.english.rawValue }
+        ActivityVisibilityPolicy.selectablePlanTypes(types)
     }
 
     public static func historyFilterTypes(_ types: [ActivityTypeDTO]) -> [ActivityTypeDTO] {
-        types.filter { $0.code != ActivityCode.math.rawValue && $0.code != ActivityCode.english.rawValue }
+        ActivityVisibilityPolicy.visibleTypes(types)
             .sorted { lhs, rhs in
                 if lhs.isActive != rhs.isActive { return lhs.isActive && !rhs.isActive }
                 if lhs.isPreset != rhs.isPreset { return lhs.isPreset && !rhs.isPreset }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
+    }
+
+    public static func catalogForManagement(
+        _ types: [ActivityTypeDTO],
+        learningEnabled: Bool = FeatureFlags.learningEnabled
+    ) -> [ActivityTypeDTO] {
+        sortedCatalog(ActivityVisibilityPolicy.visibleTypes(types, learningEnabled: learningEnabled))
     }
 }

@@ -62,6 +62,9 @@ public final class AppSession {
     public var recordingLevels: [Float] = []
     public var isRecordingReason = false
     public var lastActivityHint: String?
+    public var todayActivityRecords: [ActivityRecordDTO] = []
+    public var isSavingActivity = false
+    public var recordToast: String?
     public var variantQuestion: MathVariantDTO?
     public var variantFeedback: String?
     public var mistakes: [MistakeItemDTO] = []
@@ -262,8 +265,8 @@ public final class AppSession {
         do {
             let delivery = try await authorizedClient().send(Endpoints.home(date: nil), idempotencyKey: nil)
             if case .finished(let dto) = delivery {
-                home = dto
-                persistHome(dto)
+                home = sanitizedHome(dto)
+                persistHome(home ?? dto)
                 persistIncompleteReasons(dto.incompleteReasons)
                 if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
                     explainedSuccessVisible = true
@@ -274,6 +277,7 @@ public final class AppSession {
             }
             await refreshOptionalAssignment()
             await refreshActivityTypes()
+            await refreshTodayActivityRecords()
             await drainOutbox()
             await maybeAutoPlayDailyGreeting()
         } catch APIError.deviceRevoked {
@@ -295,7 +299,7 @@ public final class AppSession {
         do {
             let delivery = try await authorizedClient().send(Endpoints.weeklyPlan(weekStart: start), idempotencyKey: nil)
             if case .finished(let dto) = delivery {
-                weeklyPlan = dto
+                weeklyPlan = sanitizedWeeklyPlan(dto)
             }
         } catch {
             banner = "周计划暂时读不到，草稿还在"
@@ -306,14 +310,18 @@ public final class AppSession {
         do {
             let delivery = try await authorizedClient().send(Endpoints.activityTypes(), idempotencyKey: nil)
             if case .finished(let page) = delivery {
-                activityTypeCatalog = page.items
-                activityTypes = page.items.filter(\.isActive)
+                let visible = ActivityVisibilityPolicy.visibleTypes(page.items)
+                activityTypeCatalog = visible
+                activityTypes = visible.filter(\.isActive)
             }
         } catch {
             if activityTypes.isEmpty {
                 let presets = presetActivityTypes()
                 activityTypes = presets
                 activityTypeCatalog = presets
+            } else {
+                activityTypeCatalog = ActivityVisibilityPolicy.visibleTypes(activityTypeCatalog)
+                activityTypes = ActivityVisibilityPolicy.visibleTypes(activityTypes).filter(\.isActive)
             }
         }
     }
@@ -542,10 +550,13 @@ public final class AppSession {
         planItemId: String?,
         metricType: String
     ) async {
+        guard !isSavingActivity else { return }
         if let message = ActivityRecordPolicy.validate(metricType: metricType, value: value) {
             banner = message
             return
         }
+        isSavingActivity = true
+        defer { isSavingActivity = false }
         let body = CreateActivityRecordRequest(
             activityTypeId: activityTypeId,
             value: value,
@@ -563,23 +574,15 @@ public final class AppSession {
             let endpoint = try Endpoints.createActivityRecord(body)
             let delivery = try await authorizedClient().send(endpoint, idempotencyKey: key)
             if case .finished(let response) = delivery {
-                lastActivityHint = nil
-                celebration = response
-                celebrationVoiceMediaId = response.celebration?.voiceClip?.mediaId
-                celebrationPhotoImage = nil
-                if ActivityRecordPolicy.shouldCelebrate(pbOutcome: response.pbOutcome) {
-                    overlay = .celebration(eventId: response.celebration?.eventId ?? response.record.id)
-                } else if response.celebration?.alsoCheckedIn == true {
-                    overlay = .checkInCelebration
-                }
-                await refreshHome()
-                path.removeAll()
+                await applySuccessfulRecord(response, metricType: metricType)
             }
         } catch APIError.timeAnomalyConfirmRequired(let payload, let message, _) {
+            lastActivityHint = nil
             presentTimeAnomaly(payload: payload, message: message, body: body, key: key)
         } catch APIError.http(let status, let code, let message, let payload, _) {
             conflictBanner = OutboxScheduler.presentation(status: status, code: code).detail
             banner = conflictBanner
+            lastActivityHint = nil
             if code == "OUTLIER_CONFIRM_REQUIRED", let token = payload?.confirmToken {
                 await resubmitOutlier(body: body, token: token)
             }
@@ -839,11 +842,22 @@ public final class AppSession {
     }
 
     public func navigate(_ route: AppRoute) {
-        if route == .home {
+        let resolved = LearningRouteGuard.resolved(route)
+        if resolved == .home {
             path.removeAll()
             return
         }
-        path.append(route)
+        path.append(resolved)
+    }
+
+    public func sanitizeNavigationForFeatureFlags() {
+        let sanitized = LearningRouteGuard.sanitizedPath(path)
+        if sanitized != path {
+            path = sanitized
+        }
+        if let overlay, LearningRouteGuard.isLearningOverlay(overlay), !FeatureFlags.learningEnabled {
+            self.overlay = nil
+        }
     }
 
     public func handleDeepLink(_ intent: DeepLinkIntent) {
@@ -969,6 +983,7 @@ public final class AppSession {
         guard home == nil, let data = try? snapshotStore?.loadHomeJSON(date: date) else { return }
         home = try? JSONDecoder().decode(HomeDTO.self, from: data)
         if let dto = home {
+            home = sanitizedHome(dto)
             persistIncompleteReasons(dto.incompleteReasons)
             if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
                 explainedReasonId = active.id
@@ -1077,16 +1092,165 @@ public final class AppSession {
             let endpoint = try Endpoints.createActivityRecord(next)
             let delivery = try await authorizedClient().send(endpoint, idempotencyKey: UUID().uuidString)
             if case .finished(let response) = delivery {
-                celebration = response
-                celebrationVoiceMediaId = response.celebration?.voiceClip?.mediaId
-                celebrationPhotoImage = nil
-                if ActivityRecordPolicy.shouldCelebrate(pbOutcome: response.pbOutcome) {
-                    overlay = .celebration(eventId: response.celebration?.eventId ?? response.record.id)
-                }
-                await refreshHome()
+                await applySuccessfulRecord(response, metricType: "minutes")
             }
         } catch {
             banner = "成绩还需要再确认一次"
+        }
+    }
+
+    func sanitizedHome(_ dto: HomeDTO) -> HomeDTO {
+        var next = dto
+        next.plan.mandatory = ActivityVisibilityPolicy.visibleHomeItems(dto.plan.mandatory)
+        next.plan.optional = ActivityVisibilityPolicy.visibleHomeItems(dto.plan.optional)
+        if !FeatureFlags.learningEnabled {
+            next.challenge = nil
+            next.resume = nil
+            next.mathSummary = nil
+            next.englishSummary = nil
+            next.challengeSummary = nil
+        }
+        return next
+    }
+
+    func sanitizedWeeklyPlan(_ dto: WeeklyPlanDTO) -> WeeklyPlanDTO {
+        var next = dto
+        next.days = dto.days.map { day in
+            var copy = day
+            copy.items = ActivityVisibilityPolicy.visibleWeeklyItems(day.items)
+            return copy
+        }
+        return next
+    }
+
+    public func refreshTodayActivityRecords() async {
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        do {
+            let records = try await loadActivityRecords(activityTypeId: nil, from: today.iso, to: today.iso)
+            todayActivityRecords = RecordPresentationPolicy.deduplicated(
+                ActivityVisibilityPolicy.visibleRecords(records, catalog: activityTypeCatalog)
+            )
+        } catch {
+            // 首页与选择页保留上次成功列表
+        }
+    }
+
+    public func loadActivityRecords(activityTypeId: String?, from: String?, to: String?) async throws -> [ActivityRecordDTO] {
+        var items: [ActivityRecordDTO] = []
+        var cursor: String?
+        var pages = 0
+        repeat {
+            let delivery = try await authorizedClient().send(
+                Endpoints.activityRecords(
+                    activityTypeId: activityTypeId,
+                    from: from,
+                    to: to,
+                    limit: ActivityHistoryPolicy.pageLimit,
+                    cursor: cursor
+                ),
+                idempotencyKey: nil
+            )
+            guard case .finished(let page) = delivery else { break }
+            items.append(contentsOf: page.items)
+            cursor = page.nextCursor
+            pages += 1
+        } while cursor != nil && pages < ActivityHistoryPolicy.maxPages
+        return ActivityHistoryPolicy.sorted(RecordPresentationPolicy.deduplicated(items))
+    }
+
+    public func loadRecordMetrics(activityTypeId: String) async throws -> RecordMetricsSnapshot {
+        let records = try await loadActivityRecords(activityTypeId: activityTypeId, from: nil, to: nil)
+        let latest = RecordPresentationPolicy.latestRecord(records, activityTypeId: activityTypeId)
+        let type = (activityTypeCatalog + activityTypes).first(where: { $0.id == activityTypeId || $0.code == activityTypeId })
+        var best: PersonalBestItemDTO?
+        if type?.pbEnabled != false {
+            let bests = try await loadPersonalBests()
+            best = RecordPresentationPolicy.matchingPersonalBest(bests, activityTypeId: type?.id ?? activityTypeId)
+            if best?.bestValue != nil {
+                _ = try? await loadPersonalBestEvents(activityTypeId: type?.id ?? activityTypeId)
+            }
+        }
+        return RecordMetricsSnapshot(
+            lastCaption: RecordPresentationPolicy.lastRecordCaption(record: latest, metricType: type?.metricType),
+            bestCaption: RecordPresentationPolicy.personalBestCaption(best: best, pbEnabled: type?.pbEnabled ?? true)
+        )
+    }
+
+    func applySuccessfulRecord(_ response: ActivityRecordResponse, metricType: String) async {
+        lastActivityHint = nil
+        celebration = response
+        celebrationVoiceMediaId = response.celebration?.voiceClip?.mediaId
+        celebrationPhotoImage = nil
+        todayActivityRecords = RecordPresentationPolicy.upserting(todayActivityRecords, record: response.record)
+        await refreshHome()
+        await refreshTodayActivityRecords()
+        if let plan = weeklyPlan {
+            let today = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
+            let nextWeekStart = BusinessCalendar.addingDays(7, to: BusinessCalendar.weekStart(containing: today))
+            await refreshWeeklyPlan(nextWeek: plan.weekStart == nextWeekStart)
+        }
+        let name = response.record.name
+            ?? activityTypes.first(where: { $0.id == response.record.activityTypeId })?.name
+            ?? "这项"
+        if RecordPresentationPolicy.shouldCelebrate(pbOutcome: response.pbOutcome) {
+            overlay = .celebration(eventId: response.celebration?.eventId ?? response.record.id)
+        } else if response.celebration?.alsoCheckedIn == true {
+            overlay = .checkInCelebration
+        } else {
+            await showRecordToast(
+                RecordPresentationPolicy.successToast(
+                    name: name,
+                    value: response.record.value,
+                    unit: response.record.unit,
+                    metricType: metricType
+                )
+            )
+            if !path.isEmpty { path.removeLast() }
+        }
+    }
+
+    func showRecordToast(_ text: String) async {
+        recordToast = text
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        if recordToast == text {
+            recordToast = nil
+        }
+    }
+
+    public func copyWeeklyPlanPreview(weekStart: BusinessDate) async -> CopyPreviewDTO? {
+        do {
+            let delivery = try await authorizedClient().send(
+                try Endpoints.copyPreview(weekStart: weekStart, mode: "last_week"),
+                idempotencyKey: UUID().uuidString
+            )
+            if case .finished(let preview) = delivery {
+                return preview
+            }
+        } catch {
+            banner = "上周安排暂时复制不了，请稍后再试"
+        }
+        return nil
+    }
+
+    public func saveWeeklyPlan(weekStart: BusinessDate, version: Int, days: [PutWeeklyPlanDay]) async -> String? {
+        do {
+            let body = PutWeeklyPlanRequest(version: version, copiedFromWeekStart: nil, days: days)
+            let delivery = try await authorizedClient().send(
+                try Endpoints.putWeeklyPlan(weekStart: weekStart, body: body),
+                idempotencyKey: UUID().uuidString
+            )
+            if case .finished(let dto) = delivery {
+                weeklyPlan = sanitizedWeeklyPlan(dto)
+                await refreshHome()
+                return nil
+            }
+            return "这次没有保存成功，请稍后再试"
+        } catch {
+            if WeeklyPlanSubmitPolicy.isUnprocessable(error) {
+                await refreshActivityTypes()
+                return RecordPresentationPolicy.reselectAfterInvalidPlan
+            }
+            return "周计划没有保存成功，草稿还在"
         }
     }
 

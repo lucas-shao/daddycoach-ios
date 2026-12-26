@@ -6,6 +6,7 @@ import Wire
 
 extension AppSession {
     public func refreshDailyChallenges() async {
+        guard FeatureFlags.learningEnabled else { return }
         do {
             let delivery = try await authorizedClient().send(Endpoints.dailyChallenges(date: home?.businessDate), idempotencyKey: nil)
             if case .finished(let list) = delivery {
@@ -89,6 +90,7 @@ extension AppSession {
     }
 
     public func refreshMistakes(filter: WrongBookFilter? = nil) async {
+        guard FeatureFlags.learningEnabled else { return }
         if let filter { wrongBookFilter = filter }
         let today = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
         let from = wrongBookFilter == .all ? nil : BusinessCalendar.addingDays(-30, to: today).iso
@@ -151,6 +153,7 @@ extension AppSession {
     }
 
     public func refreshEnglishPhrases(excluding: [String] = []) async {
+        guard FeatureFlags.learningEnabled else { return }
         do {
             let delivery = try await authorizedClient().send(Endpoints.englishPhrases(limit: 5, exclude: excluding), idempotencyKey: nil)
             if case .finished(let page) = delivery {
@@ -169,6 +172,7 @@ extension AppSession {
     }
 
     public func startEnglishSession(source: String, phraseId: String? = nil, text: String? = nil, recognitionId: String? = nil) async {
+        guard FeatureFlags.learningEnabled else { return }
         let body = CreateEnglishSessionRequest(source: source, recognitionId: recognitionId, phraseId: phraseId, text: text)
         do {
             let delivery = try await authorizedClient().send(try Endpoints.createEnglishSession(body), idempotencyKey: UUID().uuidString)
@@ -360,12 +364,7 @@ extension AppSession {
             if case .finished(let response) = delivery {
                 timeAnomalyState = TimeAnomalyPolicy.reduce(state: timeAnomalyState, event: .retrySucceeded, now: Date())
                 overlay = nil
-                celebration = response
-                if ActivityRecordPolicy.shouldCelebrate(pbOutcome: response.pbOutcome) {
-                    overlay = .celebration(eventId: response.celebration?.eventId ?? response.record.id)
-                }
-                await refreshHome()
-                path.removeAll()
+                await applySuccessfulRecord(response, metricType: "minutes")
             }
         } catch {
             timeAnomalyState = TimeAnomalyPolicy.reduce(state: timeAnomalyState, event: .retryFailedKeepPrompt, now: Date())

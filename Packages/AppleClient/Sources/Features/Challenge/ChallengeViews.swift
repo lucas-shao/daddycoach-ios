@@ -101,7 +101,7 @@ public struct ChallengeView: View {
                         Text("随时可以回来接着做")
                             .font(DesignTokens.FontToken.caption)
                             .foregroundStyle(DesignTokens.ColorToken.secondary)
-                        DCButton(ProductCopy.challengeSkip, kind: .secondary) {
+                        DCButton(LearningCopy.challengeSkip, kind: .secondary) {
                             session.path.removeAll()
                         }
                     }

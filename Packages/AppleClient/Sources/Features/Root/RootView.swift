@@ -26,13 +26,30 @@ public struct RootView: View {
         .sheet(item: overlayBinding) { route in
             overlayView(route)
         }
+        .overlay(alignment: .top) {
+            if let toast = session.recordToast {
+                Text(toast)
+                    .font(DesignTokens.FontToken.body)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .background(DesignTokens.ColorToken.dad)
+                    .clipShape(Capsule())
+                    .padding(.top, 24)
+                    .accessibilityIdentifier("record.success.toast")
+            }
+        }
         .task {
             if session.isBound {
+                session.sanitizeNavigationForFeatureFlags()
                 await session.refreshBootstrap()
                 await session.loadDadAvatarImage()
                 await session.refreshHome()
                 await session.drainOutbox()
             }
+        }
+        .onChange(of: session.path) { _, _ in
+            session.sanitizeNavigationForFeatureFlags()
         }
     }
 
@@ -65,9 +82,9 @@ public struct RootView: View {
         case .personalBestHistory(let activityTypeId):
             PersonalBestHistoryView(session: session, activityTypeId: activityTypeId)
         case .wrongBook:
-            WrongBookView(session: session)
+            guardedLearning { WrongBookView(session: session) }
         case .wrongBookDetail(let id):
-            WrongBookDetailView(session: session, mistakeId: id)
+            guardedLearning { WrongBookDetailView(session: session, mistakeId: id) }
         case .settings:
             SettingsView(session: session)
         case .recordPicker:
@@ -75,25 +92,36 @@ public struct RootView: View {
         case .recordActivity(let activityTypeId, let planItemId, let source):
             RecordActivityView(session: session, activityTypeId: activityTypeId, planItemId: planItemId, source: source)
         case .mathEntry:
-            MathEntryView(session: session)
+            guardedLearning { MathEntryView(session: session) }
         case .mathTutor(let sessionId):
-            MathTutorView(session: session, sessionId: sessionId)
+            guardedLearning { MathTutorView(session: session, sessionId: sessionId) }
         case .mathPractice(let variantId, let challengeId):
-            MathPracticeView(session: session, variantId: variantId, challengeId: challengeId)
+            guardedLearning { MathPracticeView(session: session, variantId: variantId, challengeId: challengeId) }
         case .englishEntry:
-            EnglishEntryView(session: session)
+            guardedLearning { EnglishEntryView(session: session) }
         case .englishPractice(let sessionId):
-            EnglishPracticeView(session: session, sessionId: sessionId)
+            guardedLearning { EnglishPracticeView(session: session, sessionId: sessionId) }
         case .capture(let subject):
-            CaptureFlowView(session: session, subject: subject)
+            guardedLearning { CaptureFlowView(session: session, subject: subject) }
         case .dailyChallenge, .dailyChallengeItem:
-            ChallengeView(session: session)
+            guardedLearning { ChallengeView(session: session) }
         case .incompleteReason(let scope):
             IncompleteReasonView(session: session, scope: scope)
         case .celebration, .checkInCelebration:
             CelebrationView(session: session)
         case .deviceCapabilityProbe:
             CapabilityProbeView(session: session)
+        }
+    }
+
+    @ViewBuilder
+    private func guardedLearning<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if FeatureFlags.learningEnabled {
+            content()
+        } else {
+            Color.clear.onAppear {
+                session.path.removeAll()
+            }
         }
     }
 
@@ -105,12 +133,19 @@ public struct RootView: View {
         case .celebration, .checkInCelebration:
             CelebrationView(session: session)
         case .mathSwitchConfirm:
-            DCModal {
-                VStack(spacing: 16) {
-                    Text(ProductCopy.mathSwitchConfirm)
-                        .font(DesignTokens.FontToken.cardTitle)
-                    DCButton("换新题", action: { session.confirmMathSwitch() })
-                    DCButton("留在这道题", kind: .secondary, action: { session.cancelMathSwitch() })
+            if FeatureFlags.learningEnabled {
+                DCModal {
+                    VStack(spacing: 16) {
+                        Text(LearningCopy.mathSwitchConfirm)
+                            .font(DesignTokens.FontToken.cardTitle)
+                        DCButton("换新题", action: { session.confirmMathSwitch() })
+                        DCButton("留在这道题", kind: .secondary, action: { session.cancelMathSwitch() })
+                    }
+                }
+            } else {
+                Color.clear.onAppear {
+                    session.overlay = nil
+                    session.path.removeAll()
                 }
             }
         case .parentVerification:

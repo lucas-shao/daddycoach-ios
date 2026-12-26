@@ -14,6 +14,7 @@ public struct SettingsView: View {
     @State private var confirmMedia = false
     @State private var confirmOutbox = false
     @State private var confirmUnbind = false
+    @State private var muteOn = false
 
     public init(session: AppSession) { self.session = session }
 
@@ -22,6 +23,7 @@ public struct SettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 settingsTab("本地提醒", "bell", 0)
                 settingsTab("声音与播放", "speaker.wave.2", 1)
+                    .accessibilityIdentifier("settings.sound.tab")
                 settingsTab("权限状态", "checkmark.shield", 2)
                 settingsTab("家庭管理", "lock", 3)
             }
@@ -43,6 +45,7 @@ public struct SettingsView: View {
             session.refreshStorageOverview()
             session.loadDeviceInfoFallback()
             nicknameDraft = session.nickname
+            muteOn = session.isMuted
             if let settings = session.reminderSettings {
                 remindersEnabled = settings.enabled
                 firstTime = settings.firstTime
@@ -125,16 +128,27 @@ public struct SettingsView: View {
     private var soundPane: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("声音与播放").font(DesignTokens.FontToken.cardTitle)
-            Toggle(isOn: Binding(
-                get: { session.isMuted },
-                set: { session.setMuted($0) }
-            )) {
-                VStack(alignment: .leading) {
+            // 独立 Switch + 本地状态：避免自定义 Binding 与整行点击叠在一起导致 XCUITest 读到 value 0，
+            // 也避免一次点击被行手势和开关各切一次。
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("静音")
                     Text("打开后不自动播放问候、打卡和破纪录语音。留言仍可主动点播。")
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                 }
+                Spacer(minLength: 12)
+                Toggle("静音", isOn: $muteOn)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier(MutePlaybackPolicy.accessibilityIdentifier)
+                    .accessibilityLabel("静音")
+            }
+            .onChange(of: muteOn) { _, value in
+                session.setMuted(value)
+            }
+            .onAppear {
+                muteOn = session.isMuted
             }
             Text("领读、录音、回放和爸爸语音共用同一套音频互斥，同一时间只占用一种。")
             Text("播放云端音频前会先申请短时播放地址。")
@@ -145,7 +159,9 @@ public struct SettingsView: View {
     private var permissionPane: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("权限状态").font(DesignTokens.FontToken.cardTitle)
-            Text("相机：首次拍照时申请")
+            if CameraPermissionPolicy.showsCameraPermissionUI() {
+                Text("相机：首次拍照时申请")
+            }
             Text("麦克风：首次录音时申请")
             Text("语音识别：强制端侧，不转云端")
             Text("通知：锁屏只显示通用文案")

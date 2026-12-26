@@ -80,7 +80,7 @@ public enum IncompleteReasonPolicy {
         mandatory: [IncompletePlanItemState],
         optional: [IncompletePlanItemState]
     ) -> Bool {
-        _ = planState
+        if planState == PlanState.rest.rawValue { return false }
         return remainingCount(mandatory: mandatory, optional: optional) > 0
     }
 

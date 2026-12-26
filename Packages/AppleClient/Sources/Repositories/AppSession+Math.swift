@@ -6,6 +6,7 @@ import Wire
 
 extension AppSession {
     public func prepareCameraIfNeeded() async -> Bool {
+        guard FeatureFlags.learningEnabled else { return false }
         permissionGuide = nil
         switch camera.currentPermission() {
         case .authorized:
@@ -103,6 +104,7 @@ extension AppSession {
     }
 
     public func uploadCropAndRecognize(_ jpeg: Data) async {
+        guard FeatureFlags.learningEnabled else { return }
         do {
             let upload = Endpoints.uploadMedia(
                 purpose: MediaPurpose.recognitionCrop.rawValue,
@@ -197,6 +199,7 @@ extension AppSession {
     }
 
     public func createMathSession(questionText: String?, recognitionId: String?, switchConfirmed: Bool) async {
+        guard FeatureFlags.learningEnabled else { return }
         let body = CreateMathSessionRequest(
             recognitionId: recognitionId,
             questionText: recognitionId == nil ? questionText : nil,
@@ -227,6 +230,7 @@ extension AppSession {
     }
 
     public func resumeMathSession() async {
+        guard FeatureFlags.learningEnabled else { return }
         let date = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
         do {
             if let id = home?.resume?.mathSessionId {
