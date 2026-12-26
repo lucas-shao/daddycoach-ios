@@ -8,7 +8,7 @@ final class HTTPContractTests: XCTestCase {
         let request = RequestFactory.make(endpoint: endpoint, deviceToken: "secret", idempotencyKey: "key-1")
         XCTAssertNil(request.headers["Authorization"])
         XCTAssertEqual(request.headers["Idempotency-Key"], "key-1")
-        XCTAssertNil(request.headers["X-Client-Request-Id"])
+        XCTAssertEqual(request.headers["X-Client-Request-Id"], "key-1")
     }
 
     func testDeviceRequestUsesBearer() {

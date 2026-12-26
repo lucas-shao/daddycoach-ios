@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import Wire
 
 public enum ActivityRecordPolicy {
     public static let minutesHardLimit = 1440
@@ -105,6 +106,99 @@ public enum IncompleteReasonPolicy {
     public static func successCopy(serverMessage: String?) -> String {
         ProductCopy.resolvedSuccessMessage(serverMessage)
     }
+
+    public static let maxTranscriptLength = 60
+    public static let entryCopy = "今天没来得及完成？写句原因告诉爸爸"
+    public static let writeActionCopy = "写一句 ›"
+    public static let panelTitle = "告诉爸爸今天的情况"
+    public static let deletedContentCopy = "内容已删除"
+    public static let replaceVoiceHint = "保存后会替换原来的语音"
+    public static let saveFailedCopy = "没保存成功，再试一次吧"
+    public static let createFailedCopy = "说明还没发出去，草稿还在"
+    public static let quickOptions = ["今天下课晚了", "今天去同学家玩了", "今天太累了", "今天有其他安排"]
+
+    public static func clippedTranscript(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count <= maxTranscriptLength { return trimmed }
+        return String(trimmed.prefix(maxTranscriptLength))
+    }
+
+    public static func transcriptExceedsLimit(_ raw: String) -> Bool {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines).count > maxTranscriptLength
+    }
+
+    public static func tagLabel(_ raw: String?) -> String? {
+        guard let raw, let tag = ReasonTag(rawValue: raw) else { return nil }
+        return tag.label
+    }
+
+    public static func mappedTag(forQuickOption option: String) -> ReasonTag? {
+        switch option {
+        case "今天下课晚了": return .lateClass
+        case "今天太累了": return .tired
+        default: return nil
+        }
+    }
+
+    public static func displayReason(_ reason: HomeIncompleteReasonDTO) -> String {
+        let sanitized = reason.sanitizedForDisplay
+        if sanitized.isContentDeleted { return deletedContentCopy }
+        if let text = sanitized.transcript?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return text
+        }
+        if let label = tagLabel(sanitized.reasonTag) { return label }
+        if sanitized.hasVoice == true {
+            if let seconds = sanitized.durationSec, seconds > 0 {
+                return "语音 \(Int(seconds.rounded())) 秒"
+            }
+            return "语音说明"
+        }
+        return "已说明原因"
+    }
+
+    public static func submittedBannerCopy(_ reason: HomeIncompleteReasonDTO) -> String {
+        "已告诉爸爸：\(displayReason(reason))"
+    }
+
+    public static func shouldShowExplainedCard(
+        planState: String?,
+        items: [IncompletePlanItemState],
+        reasons: [HomeIncompleteReasonDTO]
+    ) -> Bool {
+        if planState == PlanState.rest.rawValue || planState == PlanState.unplanned.rawValue { return false }
+        let unfinished = items.filter { $0.status != PlanItemStatus.completed.rawValue }
+        guard !unfinished.isEmpty else { return false }
+        return reasons.contains { $0.status == "active" } || unfinished.contains(where: \.explained)
+    }
+
+    public static func shouldShowHomeEntry(
+        planState: String?,
+        items: [IncompletePlanItemState]
+    ) -> Bool {
+        shouldShowHomeEntry(planState: planState, mandatory: items, optional: [])
+    }
+
+    public static func mutationKind(existingActiveId: String?) -> IncompleteReasonMutationKind {
+        if let existingActiveId, !existingActiveId.isEmpty { return .patch(id: existingActiveId) }
+        return .create
+    }
+
+    public static func canMutateToday(reasonDate: BusinessDate, today: BusinessDate) -> Bool {
+        reasonDate == today
+    }
+
+    public static func canWithdraw(
+        contentDeleted: Bool,
+        reasonDate: BusinessDate,
+        today: BusinessDate
+    ) -> Bool {
+        !contentDeleted && canMutateToday(reasonDate: reasonDate, today: today)
+    }
+}
+
+public enum IncompleteReasonMutationKind: Equatable, Sendable {
+    case create
+    case patch(id: String)
 }
 
 public struct OptionalSwapSnapshot: Hashable, Sendable {

@@ -170,20 +170,58 @@ public struct HomeIncompleteReasonDTO: Codable, Sendable, Hashable {
     public var targetItemIds: [String]
     public var status: String
     public var version: Int
+    public var transcript: String?
+    public var reasonTag: String?
+    public var hasVoice: Bool?
+    public var durationSec: Double?
+    public var contentDeleted: Bool?
 
-    public init(id: String, targetItemIds: [String], status: String, version: Int) {
+    public init(
+        id: String,
+        targetItemIds: [String],
+        status: String,
+        version: Int,
+        transcript: String? = nil,
+        reasonTag: String? = nil,
+        hasVoice: Bool? = nil,
+        durationSec: Double? = nil,
+        contentDeleted: Bool? = nil
+    ) {
         self.id = id
         self.targetItemIds = targetItemIds
         self.status = status
         self.version = version
+        self.transcript = transcript
+        self.reasonTag = reasonTag
+        self.hasVoice = hasVoice
+        self.durationSec = durationSec
+        self.contentDeleted = contentDeleted
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
-        targetItemIds = try container.decode([String].self, forKey: .targetItemIds)
-        status = try container.decode(String.self, forKey: .status)
+        targetItemIds = try container.decodeIfPresent([String].self, forKey: .targetItemIds) ?? []
+        status = try container.decodeIfPresent(String.self, forKey: .status) ?? "active"
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
+        reasonTag = try container.decodeIfPresent(String.self, forKey: .reasonTag)
+        hasVoice = try container.decodeIfPresent(Bool.self, forKey: .hasVoice)
+        durationSec = try container.decodeIfPresent(Double.self, forKey: .durationSec)
+        contentDeleted = try container.decodeIfPresent(Bool.self, forKey: .contentDeleted)
+    }
+
+    public var isContentDeleted: Bool { contentDeleted == true }
+
+    /// 已删除内容不回显原文、标签或语音。
+    public var sanitizedForDisplay: HomeIncompleteReasonDTO {
+        guard isContentDeleted else { return self }
+        var next = self
+        next.transcript = nil
+        next.reasonTag = nil
+        next.hasVoice = false
+        next.durationSec = nil
+        return next
     }
 }
 
