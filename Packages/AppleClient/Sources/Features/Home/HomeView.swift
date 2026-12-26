@@ -85,6 +85,7 @@ public struct HomeView: View {
                 .foregroundStyle(DesignTokens.ColorToken.secondary)
             Spacer()
             headerLink("我的周计划", icon: "calendar") { session.navigate(.weeklyPlan) }
+                .accessibilityIdentifier("home.weeklyPlan")
             headerLink("成长记录", icon: "leaf") { session.navigate(.growthCalendar) }
             headerLink("设置", icon: "gearshape") { session.navigate(.settings) }
                 .accessibilityIdentifier("home.settings")
@@ -157,15 +158,12 @@ public struct HomeView: View {
                     DCEmptyState(title: ProductCopy.unplanned, detail: "先去安排这一周吧")
                     DCButton("去安排周计划", kind: .secondary) { session.navigate(.weeklyPlan) }
                 } else {
-                    DCBadge("必打卡", tone: .must)
-                    ForEach(visibleMandatory, id: \.planItemId) { item in
-                        planRow(item, choice: false)
+                    Text(planProgressCaption)
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.secondary)
+                    ForEach(visiblePlanItems, id: \.planItemId) { item in
+                        planRow(item)
                     }
-                    DCBadge("今日选择", tone: .choice)
-                    ForEach(visibleOptional, id: \.planItemId) { item in
-                        planRow(item, choice: true)
-                    }
-                    swapRow
                     planCompleteShareRow
                 }
             }
@@ -199,12 +197,14 @@ public struct HomeView: View {
         }
     }
 
-    private var visibleMandatory: [HomePlanItemDTO] {
-        ActivityVisibilityPolicy.visibleHomeItems(session.home?.plan.mandatory ?? [])
+    private var visiblePlanItems: [HomePlanItemDTO] {
+        ActivityVisibilityPolicy.visibleHomeItems(session.home?.plan.resolvedItems ?? [])
     }
 
-    private var visibleOptional: [HomePlanItemDTO] {
-        ActivityVisibilityPolicy.visibleHomeItems(session.home?.plan.optional ?? [])
+    private var planProgressCaption: String {
+        let items = visiblePlanItems
+        let completed = items.filter { $0.status == "completed" }.count
+        return PlanItemListPolicy.progressCaption(completed: completed, planned: items.count)
     }
 
     private var todayRecordsCard: some View {
@@ -278,41 +278,6 @@ public struct HomeView: View {
         session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
     }
 
-    private var swapRow: some View {
-        Group {
-            if session.explainedSuccessVisible || session.home?.plan.optional.contains(where: \.explained) == true {
-                Text("舞蹈已经说明原因，今天不再换")
-                    .font(DesignTokens.FontToken.caption)
-                    .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    .opacity(session.home?.plan.optional.contains(where: \.explained) == true ? 1 : 0)
-            } else if session.optionalAssignment?.swapUsed == true || session.home?.optionalAssignment?.swapUsed == true {
-                HStack {
-                    Text(ProductCopy.swapUsed)
-                    Spacer()
-                    if let note = session.lastSwapNote {
-                        Text(note)
-                    }
-                }
-                .font(DesignTokens.FontToken.caption)
-                .foregroundStyle(DesignTokens.ColorToken.secondary)
-            } else if canShowSwap {
-                Button("换一换 · 今天还可以换 1 次") {
-                    Task { await session.swapOptional() }
-                }
-                .font(DesignTokens.FontToken.caption)
-                .foregroundStyle(DesignTokens.ColorToken.choiceStrong)
-                .dcMinTouch()
-            }
-        }
-    }
-
-    private var canShowSwap: Bool {
-        guard let item = visibleOptional.first else { return false }
-        if item.status == "completed" || item.explained { return false }
-        if session.optionalAssignment?.assignedItems.first?.started == true { return false }
-        return true
-    }
-
     private var incompleteCard: some View {
         Group {
             if session.explainedSuccessVisible {
@@ -364,23 +329,15 @@ public struct HomeView: View {
         .background(.ultraThinMaterial)
     }
 
-    private func planRow(_ item: HomePlanItemDTO, choice: Bool) -> some View {
+    private func planRow(_ item: HomePlanItemDTO) -> some View {
         Button {
-            if choice {
-                Task { await session.startOptionalIfNeeded(planItemId: item.planItemId) }
-            }
-            session.navigate(.recordActivity(activityTypeId: item.activityTypeId, planItemId: item.planItemId, source: choice ? .optional : .plan))
+            session.navigate(.recordActivity(activityTypeId: item.activityTypeId, planItemId: item.planItemId, source: .plan))
         } label: {
             HStack {
                 Image(systemName: item.status == "completed" ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(item.status == "completed" ? DesignTokens.ColorToken.mustBlue : DesignTokens.ColorToken.secondary)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(DesignTokens.FontToken.body).foregroundStyle(DesignTokens.ColorToken.ink)
-                    if choice {
-                        Text("从你的选择池抽到")
-                            .font(DesignTokens.FontToken.caption)
-                            .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    }
                 }
                 if item.explained {
                     DCBadge(item.completedLater ? "后来完成了" : "已说明原因", tone: .amber)
@@ -392,14 +349,14 @@ public struct HomeView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .frame(height: 40)
-                        .background(choice ? DesignTokens.ColorToken.choice : DesignTokens.ColorToken.mustBlue)
+                        .background(DesignTokens.ColorToken.mustBlue)
                         .clipShape(Capsule())
                 } else if item.status == "completed" {
                     Text("已完成").foregroundStyle(DesignTokens.ColorToken.secondary)
                 }
             }
             .padding(12)
-            .background(choice ? DesignTokens.ColorToken.choiceFill : DesignTokens.ColorToken.mustFill)
+            .background(DesignTokens.ColorToken.mustFill)
             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control)

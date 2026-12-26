@@ -96,20 +96,46 @@ public struct HomePlanItemDTO: Codable, Sendable, Hashable {
 
 public struct HomePlanDTO: Codable, Sendable {
     public var state: String
+    public var items: [HomePlanItemDTO]?
     public var mandatory: [HomePlanItemDTO]
     public var optional: [HomePlanItemDTO]
 
-    public init(state: String, mandatory: [HomePlanItemDTO], optional: [HomePlanItemDTO]) {
+    public init(
+        state: String,
+        mandatory: [HomePlanItemDTO],
+        optional: [HomePlanItemDTO],
+        items: [HomePlanItemDTO]? = nil
+    ) {
         self.state = state
         self.mandatory = mandatory
         self.optional = optional
+        self.items = items
     }
+
+    public var resolvedItems: [HomePlanItemDTO] {
+        PlanItemListPolicy.resolvedHomeItems(items: items, mandatory: mandatory, optional: optional)
+    }
+
+    public var isLegacyPayload: Bool { items == nil }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         state = try container.decodeIfPresent(String.self, forKey: .state) ?? "unplanned"
+        items = try container.decodeIfPresent([HomePlanItemDTO].self, forKey: .items)
         mandatory = try container.decodeIfPresent([HomePlanItemDTO].self, forKey: .mandatory) ?? []
         optional = try container.decodeIfPresent([HomePlanItemDTO].self, forKey: .optional) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(state, forKey: .state)
+        try container.encodeIfPresent(items, forKey: .items)
+        try container.encode(mandatory, forKey: .mandatory)
+        try container.encode(optional, forKey: .optional)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case state, items, mandatory, optional
     }
 }
 
@@ -258,6 +284,39 @@ public struct WeeklyPlanItemDTO: Codable, Sendable, Hashable {
     public var displayOrder: Int
     public var status: String
     public var locked: Bool
+
+    public init(
+        id: String,
+        activityTypeId: String,
+        code: String,
+        name: String,
+        requirementType: String = RequirementType.mandatory.rawValue,
+        displayOrder: Int = 0,
+        status: String = PlanItemStatus.pending.rawValue,
+        locked: Bool = false
+    ) {
+        self.id = id
+        self.activityTypeId = activityTypeId
+        self.code = code
+        self.name = name
+        self.requirementType = requirementType
+        self.displayOrder = displayOrder
+        self.status = status
+        self.locked = locked
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? ""
+        activityTypeId = try container.decodeIfPresent(String.self, forKey: .activityTypeId) ?? ""
+        code = try container.decodeIfPresent(String.self, forKey: .code) ?? ""
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        requirementType = try container.decodeIfPresent(String.self, forKey: .requirementType) ?? RequirementType.mandatory.rawValue
+        displayOrder = try container.decodeIfPresent(Int.self, forKey: .displayOrder) ?? 0
+        let rawStatus = try container.decodeIfPresent(String.self, forKey: .status) ?? PlanItemStatus.pending.rawValue
+        status = PlanItemListPolicy.normalizedStatus(rawStatus)
+        locked = try container.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+    }
 }
 
 public struct WeeklyPlanDayDTO: Codable, Sendable {
@@ -268,6 +327,35 @@ public struct WeeklyPlanDayDTO: Codable, Sendable {
     public var mandatoryCount: Int
     public var poolCount: Int
     public var expectedDrawCount: Int
+
+    public init(
+        businessDate: BusinessDate,
+        editable: Bool,
+        isRestDay: Bool,
+        items: [WeeklyPlanItemDTO],
+        mandatoryCount: Int? = nil,
+        poolCount: Int = 0,
+        expectedDrawCount: Int = 0
+    ) {
+        self.businessDate = businessDate
+        self.editable = editable
+        self.isRestDay = isRestDay
+        self.items = items
+        self.mandatoryCount = mandatoryCount ?? items.count
+        self.poolCount = poolCount
+        self.expectedDrawCount = expectedDrawCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        businessDate = try container.decode(BusinessDate.self, forKey: .businessDate)
+        editable = try container.decodeIfPresent(Bool.self, forKey: .editable) ?? true
+        isRestDay = try container.decodeIfPresent(Bool.self, forKey: .isRestDay) ?? false
+        items = try container.decodeIfPresent([WeeklyPlanItemDTO].self, forKey: .items) ?? []
+        mandatoryCount = try container.decodeIfPresent(Int.self, forKey: .mandatoryCount) ?? items.count
+        poolCount = try container.decodeIfPresent(Int.self, forKey: .poolCount) ?? 0
+        expectedDrawCount = try container.decodeIfPresent(Int.self, forKey: .expectedDrawCount) ?? 0
+    }
 }
 
 public struct WeeklyPlanDTO: Codable, Sendable {
@@ -277,6 +365,32 @@ public struct WeeklyPlanDTO: Codable, Sendable {
     public var version: Int
     public var editable: Bool
     public var days: [WeeklyPlanDayDTO]
+
+    public init(
+        weekStart: BusinessDate,
+        weekEnd: BusinessDate,
+        status: String? = nil,
+        version: Int,
+        editable: Bool,
+        days: [WeeklyPlanDayDTO]
+    ) {
+        self.weekStart = weekStart
+        self.weekEnd = weekEnd
+        self.status = status
+        self.version = version
+        self.editable = editable
+        self.days = days
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        weekStart = try container.decode(BusinessDate.self, forKey: .weekStart)
+        weekEnd = try container.decodeIfPresent(BusinessDate.self, forKey: .weekEnd) ?? weekStart
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 0
+        editable = try container.decodeIfPresent(Bool.self, forKey: .editable) ?? true
+        days = try container.decodeIfPresent([WeeklyPlanDayDTO].self, forKey: .days) ?? []
+    }
 }
 
 public struct PutWeeklyPlanItem: Codable, Sendable {
@@ -318,6 +432,23 @@ public struct CopyPreviewItemDTO: Codable, Sendable {
     public var activityTypeId: String
     public var requirementType: String
     public var conflict: String?
+
+    public init(
+        activityTypeId: String,
+        requirementType: String = RequirementType.mandatory.rawValue,
+        conflict: String? = nil
+    ) {
+        self.activityTypeId = activityTypeId
+        self.requirementType = requirementType
+        self.conflict = conflict
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        activityTypeId = try container.decode(String.self, forKey: .activityTypeId)
+        requirementType = try container.decodeIfPresent(String.self, forKey: .requirementType) ?? RequirementType.mandatory.rawValue
+        conflict = try container.decodeIfPresent(String.self, forKey: .conflict)
+    }
 }
 
 public struct CopyPreviewDayDTO: Codable, Sendable {
@@ -551,6 +682,7 @@ public struct CheckInChallengeDTO: Codable, Sendable, Hashable {
 public struct CheckInDetailDTO: Codable, Sendable {
     public var businessDate: BusinessDate
     public var checkIn: CheckInDTO
+    public var items: [CheckInDetailItemDTO]?
     public var mandatory: [CheckInDetailItemDTO]
     public var optional: [CheckInDetailItemDTO]
     public var activities: [CheckInActivityDTO]
@@ -572,10 +704,12 @@ public struct CheckInDetailDTO: Codable, Sendable {
         mathSummary: JSONValue? = nil,
         englishSummary: JSONValue? = nil,
         challengeSummary: JSONValue? = nil,
-        learningSummary: JSONValue? = nil
+        learningSummary: JSONValue? = nil,
+        items: [CheckInDetailItemDTO]? = nil
     ) {
         self.businessDate = businessDate
         self.checkIn = checkIn
+        self.items = items
         self.mandatory = mandatory
         self.optional = optional
         self.activities = activities
@@ -587,10 +721,15 @@ public struct CheckInDetailDTO: Codable, Sendable {
         self.learningSummary = learningSummary
     }
 
+    public var resolvedItems: [CheckInDetailItemDTO] {
+        PlanItemListPolicy.resolvedCheckInItems(items: items, mandatory: mandatory, optional: optional)
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         businessDate = try container.decode(BusinessDate.self, forKey: .businessDate)
         checkIn = try container.decode(CheckInDTO.self, forKey: .checkIn)
+        items = try container.decodeIfPresent([CheckInDetailItemDTO].self, forKey: .items)
         mandatory = try container.decodeIfPresent([CheckInDetailItemDTO].self, forKey: .mandatory) ?? []
         optional = try container.decodeIfPresent([CheckInDetailItemDTO].self, forKey: .optional) ?? []
         activities = try container.decodeIfPresent([CheckInActivityDTO].self, forKey: .activities) ?? []
@@ -600,5 +739,26 @@ public struct CheckInDetailDTO: Codable, Sendable {
         englishSummary = try container.decodeIfPresent(JSONValue.self, forKey: .englishSummary)
         challengeSummary = try container.decodeIfPresent(JSONValue.self, forKey: .challengeSummary)
         learningSummary = try container.decodeIfPresent(JSONValue.self, forKey: .learningSummary)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(businessDate, forKey: .businessDate)
+        try container.encode(checkIn, forKey: .checkIn)
+        try container.encodeIfPresent(items, forKey: .items)
+        try container.encode(mandatory, forKey: .mandatory)
+        try container.encode(optional, forKey: .optional)
+        try container.encode(activities, forKey: .activities)
+        try container.encodeIfPresent(challenge, forKey: .challenge)
+        try container.encodeIfPresent(dadNote, forKey: .dadNote)
+        try container.encodeIfPresent(mathSummary, forKey: .mathSummary)
+        try container.encodeIfPresent(englishSummary, forKey: .englishSummary)
+        try container.encodeIfPresent(challengeSummary, forKey: .challengeSummary)
+        try container.encodeIfPresent(learningSummary, forKey: .learningSummary)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case businessDate, checkIn, items, mandatory, optional, activities
+        case challenge, dadNote, mathSummary, englishSummary, challengeSummary, learningSummary
     }
 }

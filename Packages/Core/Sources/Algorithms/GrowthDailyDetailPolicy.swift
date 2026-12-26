@@ -27,7 +27,7 @@ public enum GrowthDailyDetailPolicy {
         let plannedCount = planned ?? 0
         let completedCount = completed ?? 0
         if plannedCount == 0 { return "—" }
-        return "\(completedCount)/\(plannedCount)"
+        return PlanItemListPolicy.progressCaption(completed: completedCount, planned: plannedCount)
     }
 
     public static func itemStatusCaption(_ item: CheckInDetailItemDTO) -> String {
@@ -70,8 +70,8 @@ public enum GrowthDailyDetailPolicy {
         return !text.isEmpty || note.hasAudio
     }
 
-    public static func incompleteSummary(mandatory: [CheckInDetailItemDTO], optional: [CheckInDetailItemDTO]) -> String? {
-        let items = (mandatory + optional).filter { $0.explained == true }
+    public static func incompleteSummary(items: [CheckInDetailItemDTO]) -> String? {
+        let items = items.filter { $0.explained == true }
         guard !items.isEmpty else { return nil }
         let names = items.map(\.name).joined(separator: "、")
         let later = items.contains { $0.completedLater == true }
@@ -79,6 +79,10 @@ public enum GrowthDailyDetailPolicy {
             return "\(names) · 已说明原因，后来完成了"
         }
         return "\(names) · 已说明原因"
+    }
+
+    public static func incompleteSummary(mandatory: [CheckInDetailItemDTO], optional: [CheckInDetailItemDTO]) -> String? {
+        incompleteSummary(items: PlanItemListPolicy.resolvedCheckInItems(items: nil, mandatory: mandatory, optional: optional))
     }
 
     public static func emptyDayMessage(status: String) -> (title: String, detail: String) {

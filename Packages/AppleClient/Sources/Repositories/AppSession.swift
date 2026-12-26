@@ -25,6 +25,8 @@ public final class AppSession {
     public var isLoading = false
     public var banner: String?
     public var path: [AppRoute] = []
+    public var navigationInstanceId = UUID().uuidString
+    public var pendingRecordOrigin: RecordNavigationPolicy.Origin?
     public var overlay: OverlayRoute?
     public var shareCardPresentation: ShareCardPresentation?
     public var shareCardReturnOverlay: OverlayRoute?
@@ -287,6 +289,9 @@ public final class AppSession {
             if case .finished(let dto) = delivery {
                 home = sanitizedHome(dto)
                 persistHome(home ?? dto)
+                if banner == ProductCopy.stalePlanSnapshot {
+                    banner = nil
+                }
                 persistIncompleteReasons(dto.incompleteReasons)
                 if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
                     explainedSuccessVisible = true
@@ -295,7 +300,6 @@ public final class AppSession {
                     explainedReasonVersion = active.version
                 }
             }
-            await refreshOptionalAssignment()
             await refreshActivityTypes()
             await refreshTodayActivityRecords()
             await migrateAndDrainOutbox()
@@ -356,14 +360,7 @@ public final class AppSession {
     }
 
     public func refreshOptionalAssignment() async {
-        do {
-            let delivery = try await authorizedClient().send(Endpoints.dailyOptional(date: home?.businessDate), idempotencyKey: nil)
-            if case .finished(let dto) = delivery {
-                optionalAssignment = dto
-            }
-        } catch {
-            // 离线保留首页摘要
-        }
+        // 兼容旧接口，新端不再拉取或展示选择池。
     }
 
     public func playDadNote() async {
@@ -518,59 +515,11 @@ public final class AppSession {
     }
 
     public func swapOptional() async {
-        guard let assignment = optionalAssignment ?? homeAssignmentFallback() else {
-            banner = ProductCopy.offlineOptional
-            return
-        }
-        guard let item = assignment.assignedItems.first else { return }
-        let snapshot = OptionalSwapSnapshot(
-            assignmentId: assignment.id,
-            planItemId: item.planItemId,
-            name: item.name,
-            started: item.started,
-            completed: item.completed,
-            explained: item.explained,
-            canSwap: assignment.canSwap,
-            swapUsed: assignment.swapUsed,
-            swapRemaining: assignment.swapRemaining,
-            locked: assignment.locked,
-            version: assignment.version
-        )
-        guard OptionalSwapPolicy.canSwap(snapshot) else {
-            banner = assignment.swapUsed ? ProductCopy.swapUsed : "这项现在不能换"
-            return
-        }
-        let previousHome = home
-        let previousAssignment = optionalAssignment
-        do {
-            let body = AssignmentActionRequest(planItemId: item.planItemId, version: assignment.version)
-            let endpoint = try Endpoints.swapOptional(id: assignment.id, body: body)
-            let key = UUID().uuidString
-            enqueueJSON(method: "POST", path: "/daily-optional-assignments/\(assignment.id)/swap", payload: try JSONBody.encode(body), key: key)
-            let delivery = try await authorizedClient().send(endpoint, idempotencyKey: key)
-            if case .finished(let dto) = delivery {
-                optionalAssignment = dto
-                if let from = previousAssignment?.assignedItems.first?.name, let to = dto.assignedItems.first?.name {
-                    lastSwapNote = "刚才把\(from)换成了\(to)"
-                }
-                await refreshHome()
-            }
-        } catch {
-            home = previousHome
-            optionalAssignment = previousAssignment
-            banner = "换一换没有成功，机会还在"
-        }
+        // 选择池已停用，保留空实现以免旧入口误触发换项。
     }
 
     public func startOptionalIfNeeded(planItemId: String?) async {
-        guard let assignment = optionalAssignment, let planItemId else { return }
-        do {
-            let body = AssignmentActionRequest(planItemId: planItemId, version: assignment.version)
-            let endpoint = try Endpoints.startOptional(id: assignment.id, body: body)
-            _ = try await authorizedClient().send(endpoint, idempotencyKey: UUID().uuidString)
-        } catch {
-            // 开始失败不阻断记录
-        }
+        _ = planItemId
     }
 
     public func submitActivityRecord(
@@ -585,6 +534,7 @@ public final class AppSession {
             return
         }
         isSavingActivity = true
+        pendingRecordOrigin = RecordNavigationPolicy.Origin(path: path, navigationId: navigationInstanceId)
         defer { isSavingActivity = false }
         if ActivityTypeIdentity.resolvedServerId(raw: activityTypeId, catalog: currentActivityCatalog()) == nil {
             await refreshActivityTypes()
@@ -643,7 +593,7 @@ public final class AppSession {
     }
 
     public var incompletePlanItemStates: [IncompletePlanItemState] {
-        ((home?.plan.mandatory ?? []) + (home?.plan.optional ?? [])).map {
+        (home?.plan.resolvedItems ?? []).map {
             IncompletePlanItemState(
                 planItemId: $0.planItemId,
                 name: $0.name,
@@ -660,12 +610,8 @@ public final class AppSession {
     public var shouldShowIncompleteReasonEntry: Bool {
         IncompleteReasonPolicy.shouldShowHomeEntry(
             planState: home?.plan.state,
-            mandatory: (home?.plan.mandatory ?? []).map {
-                IncompletePlanItemState(planItemId: $0.planItemId, name: $0.name, status: $0.status, explained: $0.explained)
-            },
-            optional: (home?.plan.optional ?? []).map {
-                IncompletePlanItemState(planItemId: $0.planItemId, name: $0.name, status: $0.status, explained: $0.explained)
-            }
+            mandatory: incompletePlanItemStates,
+            optional: []
         )
     }
 
@@ -797,7 +743,7 @@ public final class AppSession {
             transcript: incompleteDraftTranscript.isEmpty ? nil : incompleteDraftTranscript,
             reasonTag: tagValue,
             planVersion: home?.checkIn.version ?? weeklyPlan?.version ?? 0,
-            assignmentVersion: home?.optionalAssignment?.version ?? optionalAssignment?.version,
+            assignmentVersion: nil,
             overwriteConfirmed: false
         )
         do {
@@ -1049,6 +995,9 @@ public final class AppSession {
         guard home == nil, let data = try? snapshotStore?.loadHomeJSON(date: date) else { return }
         home = try? JSONDecoder().decode(HomeDTO.self, from: data)
         if let dto = home {
+            if dto.plan.isLegacyPayload {
+                banner = ProductCopy.stalePlanSnapshot
+            }
             home = sanitizedHome(dto)
             persistIncompleteReasons(dto.incompleteReasons)
             if let active = dto.incompleteReasons.first(where: { $0.status == "active" }) {
@@ -1111,34 +1060,9 @@ public final class AppSession {
         progressTimer = nil
     }
 
-    private func homeAssignmentFallback() -> DailyOptionalAssignmentDTO? {
-        guard let summary = home?.optionalAssignment, let item = home?.plan.optional.first else { return nil }
-        return DailyOptionalAssignmentDTO(
-            id: summary.id,
-            businessDate: home?.businessDate ?? BusinessCalendar.businessDate(from: Date()),
-            assignedItems: [
-                OptionalAssignedItemDTO(
-                    planItemId: item.planItemId,
-                    activityTypeId: item.activityTypeId,
-                    name: item.name,
-                    started: summary.startedItemIds.contains(item.planItemId),
-                    completed: item.status == "completed",
-                    explained: item.explained
-                )
-            ],
-            swapRemaining: summary.swapRemaining,
-            swapUsed: summary.swapUsed,
-            canSwap: !summary.swapUsed && !summary.locked,
-            noCandidateReason: nil,
-            locked: summary.locked,
-            version: summary.version,
-            replacementHistory: summary.replacementHistory
-        )
-    }
-
     private func explainedLabel(from dto: HomeDTO) -> String {
         let ids = Set(dto.incompleteReasons.flatMap(\.targetItemIds))
-        let names = (dto.plan.mandatory + dto.plan.optional).filter { ids.contains($0.planItemId) }.map(\.name)
+        let names = dto.plan.resolvedItems.filter { ids.contains($0.planItemId) }.map(\.name)
         return names.isEmpty ? "已说明原因" : names.joined(separator: "、") + " · 已说明原因"
     }
 
@@ -1167,8 +1091,10 @@ public final class AppSession {
 
     func sanitizedHome(_ dto: HomeDTO) -> HomeDTO {
         var next = dto
-        next.plan.mandatory = ActivityVisibilityPolicy.visibleHomeItems(dto.plan.mandatory)
-        next.plan.optional = ActivityVisibilityPolicy.visibleHomeItems(dto.plan.optional)
+        let visible = ActivityVisibilityPolicy.visibleHomeItems(dto.plan.resolvedItems)
+        next.plan.items = visible
+        next.plan.mandatory = visible
+        next.plan.optional = []
         if !FeatureFlags.learningEnabled {
             next.challenge = nil
             next.resume = nil
@@ -1176,6 +1102,16 @@ public final class AppSession {
             next.englishSummary = nil
             next.challengeSummary = nil
         }
+        return next
+    }
+
+    func sanitizedCheckInDetail(_ dto: CheckInDetailDTO) -> CheckInDetailDTO {
+        var next = dto
+        let catalog = activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog
+        let visible = ActivityVisibilityPolicy.visibleCheckInItems(dto.resolvedItems, catalog: catalog)
+        next.items = visible
+        next.mandatory = visible
+        next.optional = []
         return next
     }
 
@@ -1407,7 +1343,15 @@ public final class AppSession {
                     metricType: metricType
                 )
             )
-            if !path.isEmpty { path.removeLast() }
+            if let origin = pendingRecordOrigin,
+               RecordNavigationPolicy.shouldPopAfterRecord(
+                currentPath: path,
+                currentNavigationId: navigationInstanceId,
+                origin: origin
+               ) {
+                path.removeLast()
+            }
+            pendingRecordOrigin = nil
         }
     }
 
@@ -1417,6 +1361,10 @@ public final class AppSession {
         if recordToast == text {
             recordToast = nil
         }
+    }
+
+    public func showWeeklyPlanSavedToast() async {
+        await showRecordToast(ProductCopy.weeklyPlanSaved)
     }
 
     public func copyWeeklyPlanPreview(weekStart: BusinessDate) async -> CopyPreviewDTO? {
@@ -1443,7 +1391,6 @@ public final class AppSession {
             )
             if case .finished(let dto) = delivery {
                 weeklyPlan = sanitizedWeeklyPlan(dto)
-                await refreshHome()
                 return nil
             }
             return "这次没有保存成功，请稍后再试"

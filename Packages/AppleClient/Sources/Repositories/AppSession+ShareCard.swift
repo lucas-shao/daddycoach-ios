@@ -240,18 +240,12 @@ extension AppSession {
 
         var planItems: [ShareCardPlanItemSnapshot] = []
         if let detail {
-            planItems += detail.mandatory.map {
+            planItems += detail.resolvedItems.map {
                 ShareCardPlanItemSnapshot(code: "", name: $0.name, status: $0.status, source: .mandatory)
             }
-            planItems += detail.optional.map {
-                ShareCardPlanItemSnapshot(code: "", name: $0.name, status: $0.status, source: .optional)
-            }
         } else if date == today, let home {
-            planItems += home.plan.mandatory.map {
+            planItems += home.plan.resolvedItems.map {
                 ShareCardPlanItemSnapshot(activityTypeId: $0.activityTypeId, code: $0.code, name: $0.name, status: $0.status, source: .mandatory)
-            }
-            planItems += home.plan.optional.map {
-                ShareCardPlanItemSnapshot(activityTypeId: $0.activityTypeId, code: $0.code, name: $0.name, status: $0.status, source: .optional)
             }
         }
 

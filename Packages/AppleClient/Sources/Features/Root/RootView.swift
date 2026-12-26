@@ -39,7 +39,7 @@ public struct RootView: View {
                     .background(DesignTokens.ColorToken.dad)
                     .clipShape(Capsule())
                     .padding(.top, 24)
-                    .accessibilityIdentifier("record.success.toast")
+                    .accessibilityIdentifier(toast == ProductCopy.weeklyPlanSaved ? "weeklyPlan.saved.toast" : "record.success.toast")
             }
         }
         .task {

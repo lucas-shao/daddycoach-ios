@@ -89,6 +89,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: me.daddycoach.ipad.uitests
         TARGETED_DEVICE_FAMILY: "2"
         TEST_TARGET_NAME: DaddyCoach
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   DaddyCoach:
     build:

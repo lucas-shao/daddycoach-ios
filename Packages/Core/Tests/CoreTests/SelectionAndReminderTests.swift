@@ -75,8 +75,7 @@ final class SelectionAndReminderTests: XCTestCase {
                     hasFormalPlan: true,
                     isRestDay: offset == 3,
                     unfinishedUnexplainedCount: 2,
-                    mandatoryCount: 1,
-                    expectedDrawCount: 1
+                    visiblePlanItemCount: 2
                 )
             )
         }
@@ -86,6 +85,44 @@ final class SelectionAndReminderTests: XCTestCase {
         XCTAssertEqual(planned.first?.body, ProductCopy.reminderLockScreen)
         XCTAssertEqual(planned.first?.intent, "todayPending")
         XCTAssertLessThanOrEqual(Set(planned.map(\.date)).count, 13)
+    }
+
+    func testFutureRemindersCountAllVisiblePlanItems() {
+        var comps = DateComponents()
+        comps.year = 2026
+        comps.month = 12
+        comps.day = 24
+        comps.hour = 10
+        comps.timeZone = BusinessCalendar.timeZone
+        let now = BusinessCalendar.calendar.date(from: comps)!
+        let today = BusinessCalendar.businessDate(from: now)
+        let future = BusinessCalendar.addingDays(1, to: today)
+        let days = [
+            DayPlanSnapshot(
+                date: today,
+                hasFormalPlan: true,
+                isRestDay: false,
+                unfinishedUnexplainedCount: 1,
+                visiblePlanItemCount: 3
+            ),
+            DayPlanSnapshot(
+                date: future,
+                hasFormalPlan: true,
+                isRestDay: false,
+                unfinishedUnexplainedCount: 0,
+                visiblePlanItemCount: 3
+            ),
+            DayPlanSnapshot(
+                date: BusinessCalendar.addingDays(2, to: today),
+                hasFormalPlan: true,
+                isRestDay: false,
+                unfinishedUnexplainedCount: 0,
+                visiblePlanItemCount: 0
+            )
+        ]
+        let planned = ReminderPlanner.plan(now: now, preferences: ReminderPreferences(), days: days)
+        XCTAssertTrue(planned.contains(where: { $0.date == future }))
+        XCTAssertFalse(planned.contains(where: { $0.date == BusinessCalendar.addingDays(2, to: today) }))
     }
 
     func testDisabledRemindersProduceEmptySet() {

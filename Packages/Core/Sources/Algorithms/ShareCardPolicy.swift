@@ -598,23 +598,12 @@ public enum ShareCardPolicy {
         }
 
         var order = 0
-        for plan in context.planItems where plan.source == .mandatory && plan.status == PlanItemStatus.completed.rawValue {
-            guard isPlanItemInScope(plan, catalog: context.catalog) else { continue }
-            if let typeId = resolvedPlanTypeId(plan, catalog: context.catalog, records: records),
-               groups[typeId] != nil {
-                appendGroup(typeId: typeId, source: .mandatory, order: order)
-                order += 1
-            } else if let synthetic = syntheticPlanItem(plan, catalog: context.catalog) {
-                items.append((order, "", synthetic))
-                order += 1
-            }
-        }
-        for plan in context.planItems where plan.source == .optional && plan.status == PlanItemStatus.completed.rawValue {
+        for plan in context.planItems where isCompletedPlanItem(plan) {
             guard isPlanItemInScope(plan, catalog: context.catalog) else { continue }
             if let typeId = resolvedPlanTypeId(plan, catalog: context.catalog, records: records),
                groups[typeId] != nil {
                 if consumedTypeIds.contains(typeId) { continue }
-                appendGroup(typeId: typeId, source: .optional, order: order)
+                appendGroup(typeId: typeId, source: .mandatory, order: order)
                 order += 1
             } else if let synthetic = syntheticPlanItem(plan, catalog: context.catalog) {
                 items.append((order, "", synthetic))
@@ -714,6 +703,10 @@ public enum ShareCardPolicy {
 
     private static func isLearningName(_ name: String) -> Bool {
         ["数学", "英文"].contains(name)
+    }
+
+    private static func isCompletedPlanItem(_ item: ShareCardPlanItemSnapshot) -> Bool {
+        PlanItemListPolicy.normalizedStatus(item.status) == PlanItemStatus.completed.rawValue
     }
 
     private static func isPlanItemInScope(_ item: ShareCardPlanItemSnapshot, catalog: [ShareCardCatalogType]) -> Bool {

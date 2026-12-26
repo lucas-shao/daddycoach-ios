@@ -66,7 +66,7 @@ public struct GrowthDailyDetailView: View {
                             )
                         },
                         catalog: session.shareCatalog,
-                        planItems: (detail.mandatory + detail.optional).map {
+                        planItems: visibleItems(detail.resolvedItems).map {
                             ShareCardPlanItemSnapshot(code: "", name: $0.name, status: $0.status, source: .mandatory)
                         }
                     ) {
@@ -84,12 +84,11 @@ public struct GrowthDailyDetailView: View {
                         }
                     }
                     summaryCards(detail)
-                    planCard(title: "必打卡", items: visibleItems(detail.mandatory), tone: .must, detail: detail)
-                    planCard(title: "今日选择", items: visibleItems(detail.optional), tone: .choice, detail: detail)
-                    if let summary = GrowthDailyDetailPolicy.incompleteSummary(mandatory: visibleItems(detail.mandatory), optional: visibleItems(detail.optional)) {
+                    planCard(items: visibleItems(detail.resolvedItems), detail: detail)
+                    if let summary = GrowthDailyDetailPolicy.incompleteSummary(items: visibleItems(detail.resolvedItems)) {
                         DCDegradedBanner(summary)
                     }
-                    if visibleItems(detail.mandatory).isEmpty && visibleItems(detail.optional).isEmpty {
+                    if visibleItems(detail.resolvedItems).isEmpty {
                         let empty = GrowthDailyDetailPolicy.emptyDayMessage(status: detail.checkIn.status)
                         DCEmptyState(title: empty.title, detail: empty.detail)
                     }
@@ -137,17 +136,20 @@ public struct GrowthDailyDetailView: View {
         }
     }
 
-    private func planCard(title: String, items: [CheckInDetailItemDTO], tone: DCBadge.Tone, detail: CheckInDetailDTO) -> some View {
+    private func planCard(items: [CheckInDetailItemDTO], detail: CheckInDetailDTO) -> some View {
         DCCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(title).font(DesignTokens.FontToken.cardTitle)
+                    Text("今日计划").font(DesignTokens.FontToken.cardTitle)
                     Spacer()
-                    Text("\(items.filter { $0.status == "completed" }.count)/\(items.count)")
+                    Text(PlanItemListPolicy.progressCaption(
+                        completed: items.filter { $0.status == "completed" }.count,
+                        planned: items.count
+                    ))
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                 }
                 if items.isEmpty {
-                    Text("这一栏没有安排").foregroundStyle(DesignTokens.ColorToken.secondary)
+                    Text("这一天没有安排").foregroundStyle(DesignTokens.ColorToken.secondary)
                 } else {
                     ForEach(items, id: \.planItemId) { item in
                         HStack(alignment: .top) {
@@ -163,9 +165,6 @@ public struct GrowthDailyDetailView: View {
                                 Text(GrowthDailyDetailPolicy.itemStatusCaption(item))
                                     .font(DesignTokens.FontToken.caption)
                                     .foregroundStyle(DesignTokens.ColorToken.secondary)
-                                if let note = item.assignmentNote, !note.isEmpty {
-                                    Text(note).font(DesignTokens.FontToken.caption).foregroundStyle(DesignTokens.ColorToken.secondary)
-                                }
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 4) {

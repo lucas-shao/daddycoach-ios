@@ -145,9 +145,6 @@ public struct RecordActivityView: View {
                         Text(type?.name ?? "记录")
                             .font(DesignTokens.FontToken.cardTitle)
                         Spacer()
-                        if source == .optional {
-                            DCBadge("今日选择", tone: .choice)
-                        }
                     }
                     Text(type?.metricType == "count" ? "记一次连续练习的个数" : "记一次连续练习的时长")
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
@@ -216,7 +213,7 @@ public struct RecordActivityView: View {
         }
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
-        .navigationTitle(source == .optional ? "记一下 · \(type?.name ?? "")" : "记一下")
+        .navigationTitle("记一下")
         .task(id: activityTypeId) {
             await session.refreshActivityTypes()
             await reloadMetrics()

@@ -133,7 +133,8 @@ final class GrowthAndActivityPagesTests: XCTestCase {
         XCTAssertEqual(detail.challenge?.total, 2)
         XCTAssertEqual(detail.dadNote?.showsTranscript, false)
         XCTAssertEqual(GrowthDailyDetailPolicy.clockCaption(detail.checkIn.checkedInAt), "19:20")
-        XCTAssertEqual(GrowthDailyDetailPolicy.planProgressCaption(planned: 3, completed: 3), "3/3")
+        XCTAssertEqual(GrowthDailyDetailPolicy.planProgressCaption(planned: 3, completed: 3), "已完成 3/3 项")
+        XCTAssertEqual(detail.resolvedItems.map(\.name), ["钢琴", "舞蹈"])
         XCTAssertEqual(GrowthDailyDetailPolicy.incompleteSummary(mandatory: detail.mandatory, optional: [
             CheckInDetailItemDTO(planItemId: "x", name: "英文", status: "pending", completedAt: nil, result: nil, isBreakthrough: false, explained: true, completedLater: false, assignmentNote: nil)
         ]), "英文 · 已说明原因")

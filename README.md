@@ -57,7 +57,7 @@ xcodebuild -project DaddyCoach.xcodeproj -scheme DaddyCoach \
 2. 首次启动应进入配对页；输入爸爸 H5 生成的配对码。成功后 Bearer 设备令牌写入 Keychain（`WhenUnlockedThisDeviceOnly`）。
 3. 配对成功后拉取 `GET /family/bootstrap`，首页昵称与头像来自家庭配置，不写死示例名。
 4. 检查横屏双栏、竖屏单列、旋转后仍停留在当前页。
-5. 从首页点遍：周计划、成长记录（顶栏与底栏）、设置、钢琴 / 英文行、今日选择、换一换、今日挑战、未完成说明、数学、英文、记一下。所有入口应能进入对应页，无死链。
+5. 从首页点遍：周计划、成长记录（顶栏与底栏）、设置、今日计划各项、今日挑战、未完成说明、数学、英文、记一下。所有入口应能进入对应页，无死链。
 6. 留言卡默认不显示「自动转写」；仅当该条 `transcriptAvailable == true` 且 `transcript` 去空白后非空才出现折叠区。
 7. 数学辅导「语音问问」确认后走 `POST /math/sessions/{id}/turns`，`action=ask`，`source=voice_on_device`，不上传原声。
 8. 第 2 步起换题应提示「要换一道新题吗？刚才这道题会自动帮你保存」；原题保持 `IN_PROGRESS`。若服务端返回 `409` 且 `data.requiresConfirm=true`，客户端弹出同一确认。
