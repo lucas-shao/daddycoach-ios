@@ -28,6 +28,7 @@ public struct PlaybackProgress: Sendable, Equatable {
 
 public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     public private(set) var occupancy: AudioOccupancy = .idle
+    public private(set) var isInterrupted = false
     private var token = UUID()
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
@@ -153,6 +154,11 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
         player?.play()
     }
 
+    /// 只探测能否被 AVAudioPlayer 打开，不占用播放通道。
+    public func canDecode(_ data: Data) -> Bool {
+        (try? AVAudioPlayer(data: data)) != nil
+    }
+
     public func pausePlayback() {
         player?.pause()
     }
@@ -216,6 +222,13 @@ public final class AudioCoordinator: NSObject, AudioSessionControlling, AVAudioR
     }
 
     @objc private func handleInterruption(_ notification: Notification) {
+        let typeValue = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        let type = typeValue.flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+        if type == .ended {
+            isInterrupted = false
+            return
+        }
+        isInterrupted = true
         recorder?.stop()
         player?.pause()
         occupancy = .idle

@@ -95,9 +95,11 @@ public final class AppSession {
     public var dadVoiceStyle: String = "鼓励"
     public var captureSubject: CaptureSubject = .math
     public var lastRecognitionJobId: String?
+    public var isMuted = false
 
     public let tokenStore: DeviceTokenStore
     public let familyStore: FamilyConfigStore
+    public let autoPlayStore: UserDefaultsAutoPlayStore
     public let files = MediaFileStore()
     public let audio = AudioCoordinator()
     public let speech = SystemSpeechLeader()
@@ -122,15 +124,18 @@ public final class AppSession {
     private var sequence = 1
     private var progressTimer: Timer?
     var generation = 1
+    private var greetingAutoPlayInFlight = false
 
     public init(
         tokenStore: DeviceTokenStore = KeychainTokenStore(),
         familyStore: FamilyConfigStore = UserDefaultsFamilyStore(),
+        autoPlayStore: UserDefaultsAutoPlayStore = UserDefaultsAutoPlayStore(),
         transport: HTTPTransport = URLSessionTransport(),
         container: ModelContainer? = nil
     ) {
         self.tokenStore = tokenStore
         self.familyStore = familyStore
+        self.autoPlayStore = autoPlayStore
         self.transport = transport
         if let container {
             self.snapshotStore = SwiftDataSnapshotStore(container: container)
@@ -140,6 +145,7 @@ public final class AppSession {
             self.outboxStore = MemoryOutboxStore()
         }
         self.nickname = familyStore.loadNickname() ?? ""
+        self.isMuted = autoPlayStore.loadMuted()
         self.playbackClient = MediaPlaybackService(client: DefaultAPIClient(transport: transport, tokenProvider: { nil }))
         restoreBinding()
         rebuildClients()
@@ -269,11 +275,14 @@ public final class AppSession {
             await refreshOptionalAssignment()
             await refreshActivityTypes()
             await drainOutbox()
+            await maybeAutoPlayDailyGreeting()
         } catch APIError.deviceRevoked {
             await revokeLocal()
         } catch {
             if home == nil {
                 banner = ProductCopy.waitingSync
+            } else {
+                await maybeAutoPlayDailyGreeting()
             }
         }
     }
@@ -343,14 +352,7 @@ public final class AppSession {
         speech.stop()
         audio.stopPlayback()
         do {
-            let data: Data
-            if let cached = files.cachedPlaybackURL(mediaId: mediaId) {
-                data = try Data(contentsOf: cached)
-            } else {
-                data = try await playbackService.downloadPlayback(mediaId: mediaId, deviceToken: deviceToken)
-                _ = try? files.cachePlayback(mediaId: mediaId, data: data)
-            }
-            try audio.playData(data)
+            try await playMediaWithCacheRecovery(mediaId: mediaId)
             playback = PlaybackProgress(current: 0, duration: note.durationSec ?? 0, isPlaying: true, mediaId: mediaId)
             startProgressTimer(mediaId: mediaId)
             _ = try? await authorizedClient().send(Endpoints.markDadNoteRead(id: note.id), idempotencyKey: UUID().uuidString)
@@ -364,12 +366,73 @@ public final class AppSession {
         let mediaId = await resolveCelebrationPlaybackMediaId()
         guard let mediaId else { return }
         do {
-            let data = try await loadPlaybackData(mediaId: mediaId)
-            try audio.playData(data)
+            try await playMediaWithCacheRecovery(mediaId: mediaId)
             playback = PlaybackProgress(current: 0, duration: 5, isPlaying: true, mediaId: mediaId)
             startProgressTimer(mediaId: mediaId)
         } catch {
             // 缺素材、请求失败或播放失败时跳过语音，不打断庆祝。
+        }
+    }
+
+    public func setMuted(_ muted: Bool) {
+        isMuted = muted
+        autoPlayStore.saveMuted(muted)
+        if muted {
+            audio.stopPlayback()
+            playback.isPlaying = false
+            stopProgressTimer()
+        }
+    }
+
+    func currentAutoPlayEnvironment() -> AutoPlayEnvironment {
+        AutoPlayEnvironment(
+            isMuted: isMuted,
+            isRecording: audio.occupancy == .recording || isRecordingReason || isRecordingEnglish,
+            isEnglishLeadPlaying: audio.occupancy == .tts,
+            isAudioInterrupted: audio.isInterrupted,
+            isAudioChannelBusy: audio.occupancy != .idle
+        )
+    }
+
+    /// 当天首次进入且没有有效留言时，自动播放 `daily_greeting` 一次。失败静默跳过。
+    public func maybeAutoPlayDailyGreeting() async {
+        guard let home else { return }
+        let date = home.businessDate.iso
+        var state = AutoPlayPolicy.normalized(autoPlayStore.load(), today: date)
+        guard AutoPlayPolicy.shouldAutoPlayDailyGreeting(
+            businessDate: date,
+            dadNote: home.dadNote,
+            state: state,
+            environment: currentAutoPlayEnvironment()
+        ) else { return }
+        guard !greetingAutoPlayInFlight else { return }
+        greetingAutoPlayInFlight = true
+        defer { greetingAutoPlayInFlight = false }
+
+        let mediaId = await resolveSceneVoiceMediaId(scene: DadVoiceScene.dailyGreeting.rawValue)
+        state = AutoPlayPolicy.normalized(autoPlayStore.load(), today: date)
+        guard AutoPlayPolicy.shouldAutoPlayDailyGreeting(
+            businessDate: date,
+            dadNote: self.home?.dadNote,
+            state: state,
+            environment: currentAutoPlayEnvironment()
+        ) else { return }
+
+        autoPlayStore.save(
+            AutoPlayPolicy.recordingAutoPlay(
+                state,
+                kind: .dailyGreeting,
+                eventId: AutoPlayPolicy.greetingEventId(businessDate: date),
+                businessDate: date
+            )
+        )
+        guard let mediaId else { return }
+        do {
+            try await playMediaWithCacheRecovery(mediaId: mediaId)
+            playback = PlaybackProgress(current: 0, duration: 5, isPlaying: true, mediaId: mediaId)
+            startProgressTimer(mediaId: mediaId)
+        } catch {
+            // 没有素材、请求失败或播放失败时静默跳过。
         }
     }
 

@@ -125,6 +125,17 @@ public struct SettingsView: View {
     private var soundPane: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("声音与播放").font(DesignTokens.FontToken.cardTitle)
+            Toggle(isOn: Binding(
+                get: { session.isMuted },
+                set: { session.setMuted($0) }
+            )) {
+                VStack(alignment: .leading) {
+                    Text("静音")
+                    Text("打开后不自动播放问候、打卡和破纪录语音。留言仍可主动点播。")
+                        .font(DesignTokens.FontToken.caption)
+                        .foregroundStyle(DesignTokens.ColorToken.secondary)
+                }
+            }
             Text("领读、录音、回放和爸爸语音共用同一套音频互斥，同一时间只占用一种。")
             Text("播放云端音频前会先申请短时播放地址。")
                 .foregroundStyle(DesignTokens.ColorToken.secondary)

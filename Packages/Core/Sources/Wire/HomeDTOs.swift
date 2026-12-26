@@ -26,6 +26,38 @@ public struct DadNoteDTO: Codable, Sendable, Hashable {
     public var transcribe: Bool?
     public var editable: Bool?
 
+    public init(
+        id: String,
+        targetDate: BusinessDate,
+        contentType: String,
+        content: String?,
+        hasAudio: Bool,
+        audioMediaId: String?,
+        durationSec: Double?,
+        transcriptAvailable: Bool?,
+        transcript: String?,
+        readAt: String?,
+        playedAt: String?,
+        version: Int,
+        transcribe: Bool? = nil,
+        editable: Bool? = nil
+    ) {
+        self.id = id
+        self.targetDate = targetDate
+        self.contentType = contentType
+        self.content = content
+        self.hasAudio = hasAudio
+        self.audioMediaId = audioMediaId
+        self.durationSec = durationSec
+        self.transcriptAvailable = transcriptAvailable
+        self.transcript = transcript
+        self.readAt = readAt
+        self.playedAt = playedAt
+        self.version = version
+        self.transcribe = transcribe
+        self.editable = editable
+    }
+
     public var showsTranscript: Bool {
         TranscriptPolicy.shouldRenderTranscript(
             transcriptAvailable: transcriptAvailable,

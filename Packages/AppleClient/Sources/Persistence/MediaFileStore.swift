@@ -45,15 +45,28 @@ public final class MediaFileStore: @unchecked Sendable {
         try? FileManager.default.removeItem(at: root.appendingPathComponent(relativePath))
     }
 
+    public func playbackCacheName(mediaId: String) -> String {
+        "play-\(mediaId).m4a"
+    }
+
     public func cachePlayback(mediaId: String, data: Data) throws -> URL {
-        let name = "play-\(mediaId).m4a"
+        let name = playbackCacheName(mediaId: mediaId)
         _ = try save(data: data, name: name)
         return url(relativePath: name)
     }
 
     public func cachedPlaybackURL(mediaId: String) -> URL? {
-        let url = url(relativePath: "play-\(mediaId).m4a")
+        let url = url(relativePath: playbackCacheName(mediaId: mediaId))
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    public func cachedPlaybackData(mediaId: String) -> Data? {
+        guard let url = cachedPlaybackURL(mediaId: mediaId) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    public func invalidatePlaybackCache(mediaId: String) {
+        delete(relativePath: playbackCacheName(mediaId: mediaId))
     }
 
     public func cacheImage(mediaId: String, data: Data) throws -> URL {
