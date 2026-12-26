@@ -205,6 +205,105 @@ final class AutoPlayPolicyTests: XCTestCase {
     func testDadNoteManualPlayDoesNotUseAutoPlayKinds() {
         XCTAssertEqual(AutoPlayKind.dailyGreeting.rawValue, "dailyGreeting")
         XCTAssertNotEqual(AutoPlayKind.dailyGreeting.rawValue, "dadNote")
+        let before = AutoPlayDayState.empty(date: today)
+        XCTAssertEqual(before.ordinaryAutoPlayCount, 0)
+        XCTAssertTrue(before.playedEventIds.isEmpty)
+    }
+
+    func testCelebrationAutoPlaySkippedWhenMuted() {
+        let muted = AutoPlayEnvironment(isMuted: true)
+        XCTAssertFalse(
+            AutoPlayPolicy.shouldAutoPlayCheckin(
+                businessDate: today,
+                state: .empty(date: today),
+                environment: muted
+            )
+        )
+        XCTAssertFalse(
+            AutoPlayPolicy.shouldAutoPlayPersonalBest(
+                eventId: "evt-1",
+                businessDate: today,
+                state: .empty(date: today),
+                environment: muted
+            )
+        )
+        XCTAssertTrue(
+            AutoPlayPolicy.shouldAutoPlayCheckin(
+                businessDate: today,
+                state: .empty(date: today),
+                environment: idle
+            )
+        )
+        XCTAssertTrue(
+            AutoPlayPolicy.shouldAutoPlayPersonalBest(
+                eventId: "evt-1",
+                businessDate: today,
+                state: .empty(date: today),
+                environment: idle
+            )
+        )
+    }
+
+    func testCheckinAutoPlayRecordsOnceAndCountsTowardOrdinaryLimit() {
+        let eventId = AutoPlayPolicy.checkinEventId(businessDate: today)
+        let recorded = AutoPlayPolicy.recordingAutoPlay(
+            .empty(date: today),
+            kind: .checkin,
+            eventId: eventId,
+            businessDate: today
+        )
+        XCTAssertEqual(recorded.checkinCount, 1)
+        XCTAssertEqual(recorded.ordinaryAutoPlayCount, 1)
+        XCTAssertTrue(recorded.hasPlayed(eventId))
+        XCTAssertFalse(
+            AutoPlayPolicy.shouldAutoPlayCheckin(
+                businessDate: today,
+                state: recorded,
+                environment: idle
+            )
+        )
+        let replay = AutoPlayPolicy.recordingAutoPlay(
+            recorded,
+            kind: .checkin,
+            eventId: eventId,
+            businessDate: today
+        )
+        XCTAssertEqual(replay, recorded)
+    }
+
+    func testPersonalBestAutoPlayRecordsEventIdWithoutOrdinaryCount() {
+        let recorded = AutoPlayPolicy.recordingAutoPlay(
+            .empty(date: today),
+            kind: .personalBest,
+            eventId: AutoPlayPolicy.personalBestEventId("evt-9"),
+            businessDate: today
+        )
+        XCTAssertEqual(recorded.ordinaryAutoPlayCount, 0)
+        XCTAssertEqual(recorded.checkinCount, 0)
+        XCTAssertTrue(recorded.hasPlayed("pb:evt-9"))
+        XCTAssertFalse(
+            AutoPlayPolicy.shouldAutoPlayPersonalBest(
+                eventId: "evt-9",
+                businessDate: today,
+                state: recorded,
+                environment: idle
+            )
+        )
+        XCTAssertTrue(
+            AutoPlayPolicy.shouldAutoPlayPersonalBest(
+                eventId: "evt-10",
+                businessDate: today,
+                state: recorded,
+                environment: idle
+            )
+        )
+        XCTAssertTrue(
+            AutoPlayPolicy.shouldAutoPlayCheckin(
+                businessDate: today,
+                state: recorded,
+                environment: idle
+            )
+        )
     }
 
     func testDateRolloverClearsYesterdayRecord() {

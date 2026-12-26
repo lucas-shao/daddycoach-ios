@@ -81,9 +81,9 @@ public struct CelebrationView: View {
         }
         .task {
             await session.prepareCelebrationPresentation()
-            await session.playCelebrationVoice()
+            let played = await session.autoPlayCelebrationVoice()
             if let eventId = session.celebration?.celebration?.eventId {
-                let body = CelebrationReceiptRequest(presented: true, played: true, skipped: false)
+                let body = CelebrationReceiptRequest(presented: true, played: played, skipped: false)
                 _ = try? await session.authorizedClient().send(
                     try Endpoints.celebrationReceipt(eventId: eventId, body: body),
                     idempotencyKey: UUID().uuidString

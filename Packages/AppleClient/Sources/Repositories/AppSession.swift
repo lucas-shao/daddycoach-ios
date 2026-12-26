@@ -362,6 +362,7 @@ public final class AppSession {
         }
     }
 
+    /// 主动点播庆祝语音。静音时仍可播放，不写入当天自动播放记录。
     public func playCelebrationVoice() async {
         let mediaId = await resolveCelebrationPlaybackMediaId()
         guard let mediaId else { return }
@@ -372,6 +373,49 @@ public final class AppSession {
         } catch {
             // 缺素材、请求失败或播放失败时跳过语音，不打断庆祝。
         }
+    }
+
+    /// 庆祝页自动播放。静音或同一事件已播过时跳过；打卡计入普通次数，PB 按 eventId 去重且不计入普通 3 次。
+    @discardableResult
+    public func autoPlayCelebrationVoice() async -> Bool {
+        let date = (home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())).iso
+        let state = AutoPlayPolicy.normalized(autoPlayStore.load(), today: date)
+        let environment = currentAutoPlayEnvironment()
+        let kind: AutoPlayKind
+        let eventId: String
+        switch overlay {
+        case .checkInCelebration:
+            guard AutoPlayPolicy.shouldAutoPlayCheckin(
+                businessDate: date,
+                state: state,
+                environment: environment
+            ) else { return false }
+            kind = .checkin
+            eventId = AutoPlayPolicy.checkinEventId(businessDate: date)
+        case .celebration(let celebrationEventId):
+            let resolvedId = celebration?.celebration?.eventId ?? celebrationEventId
+            guard AutoPlayPolicy.shouldAutoPlayPersonalBest(
+                eventId: resolvedId,
+                businessDate: date,
+                state: state,
+                environment: environment
+            ) else { return false }
+            kind = .personalBest
+            eventId = AutoPlayPolicy.personalBestEventId(resolvedId)
+        default:
+            return false
+        }
+
+        autoPlayStore.save(
+            AutoPlayPolicy.recordingAutoPlay(
+                state,
+                kind: kind,
+                eventId: eventId,
+                businessDate: date
+            )
+        )
+        await playCelebrationVoice()
+        return playback.isPlaying
     }
 
     public func setMuted(_ muted: Bool) {
