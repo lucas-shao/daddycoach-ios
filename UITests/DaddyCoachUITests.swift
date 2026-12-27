@@ -262,6 +262,7 @@ final class DaddyCoachUITests: XCTestCase {
             app.buttons["修改"].tap()
         }
         XCTAssertTrue(app.staticTexts["告诉爸爸今天的情况"].waitForExistence(timeout: 4))
+        assertIncompleteReasonModalIsTextOnly(app)
         let field = app.textFields["reason.transcript"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         field.tap()
@@ -293,6 +294,7 @@ final class DaddyCoachUITests: XCTestCase {
             app.staticTexts[entryCopy].tap()
         }
         XCTAssertTrue(app.staticTexts["告诉爸爸今天的情况"].waitForExistence(timeout: 4))
+        assertIncompleteReasonModalIsTextOnly(app)
         let chip = app.buttons["今天去同学家玩了"]
         XCTAssertTrue(chip.waitForExistence(timeout: 3))
         chip.tap()
@@ -318,6 +320,33 @@ final class DaddyCoachUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts[entryCopy].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["已告诉爸爸：今天去同学家玩了"].exists)
+    }
+
+    func testHomeIncompleteReasonModalHidesVoiceAndSubmitsHomeworkChip() {
+        let app = launchFixture("home-reason-submit")
+        let entryCopy = "今天没来得及完成？写句原因告诉爸爸"
+        XCTAssertTrue(app.staticTexts[entryCopy].waitForExistence(timeout: 6))
+        openIncompleteReasonEntry(app, entryCopy: entryCopy)
+        XCTAssertTrue(app.staticTexts["告诉爸爸今天的情况"].waitForExistence(timeout: 4))
+        assertIncompleteReasonModalIsTextOnly(app)
+        XCTAssertTrue(app.buttons["今天作业多"].waitForExistence(timeout: 3) || app.buttons["reason.quick.今天作业多"].waitForExistence(timeout: 1))
+        XCTAssertTrue(app.staticTexts["选一个原因，也可以自己写一句"].exists)
+        XCTAssertTrue(app.staticTexts["也可以自己写一句"].exists)
+        XCTAssertTrue(app.buttons["告诉爸爸"].exists)
+        XCTAssertTrue(app.buttons["取消"].exists)
+
+        let shot = XCUIScreen.main.screenshot()
+        try? shot.pngRepresentation.write(to: URL(fileURLWithPath: "/opt/cursor/artifacts/incomplete_reason_modal.png"))
+
+        let homework = app.buttons["reason.quick.今天作业多"].exists ? app.buttons["reason.quick.今天作业多"] : app.buttons["今天作业多"]
+        homework.tap()
+        app.buttons["告诉爸爸"].tap()
+        XCTAssertTrue(
+            app.staticTexts["谢谢你告诉爸爸，今天辛苦啦，先休息一下吧"].waitForExistence(timeout: 5)
+                || app.staticTexts["已告诉爸爸：今天作业多"].waitForExistence(timeout: 5)
+        )
+        XCTAssertTrue(app.staticTexts["已告诉爸爸：今天作业多"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts[entryCopy].exists)
     }
 
     func testGrowthRecordV1CalendarDetailAndPersonalBest() {
@@ -662,6 +691,35 @@ final class DaddyCoachUITests: XCTestCase {
             XCTAssertGreaterThan(target.frame.height, 8, "weekday \(label) height")
             XCTAssertTrue(app.windows.firstMatch.frame.intersects(target.frame), "weekday \(label) should stay on screen")
         }
+    }
+
+    private func openIncompleteReasonEntry(_ app: XCUIApplication, entryCopy: String) {
+        let entryButton = app.buttons[entryCopy]
+        XCTAssertTrue(entryButton.waitForExistence(timeout: 3) || app.staticTexts[entryCopy].exists)
+        if entryButton.exists {
+            entryButton.tap()
+        } else {
+            app.staticTexts[entryCopy].tap()
+        }
+    }
+
+    private func assertIncompleteReasonModalIsTextOnly(_ app: XCUIApplication) {
+        XCTAssertFalse(app.staticTexts["也可以说一句，语音是可选的"].exists)
+        XCTAssertFalse(app.staticTexts["点一下，说一句"].exists)
+        XCTAssertFalse(app.staticTexts["最长 30 秒"].exists)
+        XCTAssertFalse(app.staticTexts["正在听你说"].exists)
+        XCTAssertFalse(app.buttons["回听"].exists)
+        XCTAssertFalse(app.buttons["重录"].exists)
+        XCTAssertFalse(app.buttons["转成文字"].exists)
+        XCTAssertFalse(app.staticTexts["不方便说话？选一个"].exists)
+        XCTAssertFalse(app.buttons["作业多"].exists)
+        XCTAssertFalse(app.buttons["下课晚了"].exists)
+        XCTAssertFalse(app.buttons["有点累"].exists)
+        XCTAssertTrue(app.buttons["今天下课晚了"].exists)
+        XCTAssertTrue(app.buttons["今天作业多"].exists)
+        XCTAssertTrue(app.buttons["今天去同学家玩了"].exists)
+        XCTAssertTrue(app.buttons["今天太累了"].exists)
+        XCTAssertTrue(app.buttons["今天有其他安排"].exists)
     }
 
     private func launchFixture(_ scenario: String) -> XCUIApplication {

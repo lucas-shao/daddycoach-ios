@@ -115,7 +115,7 @@ public enum IncompleteReasonPolicy {
     public static let replaceVoiceHint = "保存后会替换原来的语音"
     public static let saveFailedCopy = "没保存成功，再试一次吧"
     public static let createFailedCopy = "说明还没发出去，草稿还在"
-    public static let quickOptions = ["今天下课晚了", "今天去同学家玩了", "今天太累了", "今天有其他安排"]
+    public static let quickOptions = ["今天下课晚了", "今天作业多", "今天去同学家玩了", "今天太累了", "今天有其他安排"]
 
     public static func clippedTranscript(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -135,6 +135,7 @@ public enum IncompleteReasonPolicy {
     public static func mappedTag(forQuickOption option: String) -> ReasonTag? {
         switch option {
         case "今天下课晚了": return .lateClass
+        case "今天作业多": return .lotsOfHomework
         case "今天太累了": return .tired
         default: return nil
         }
