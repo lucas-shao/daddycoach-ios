@@ -85,7 +85,8 @@ public enum ActivityVisibilityPolicy {
 public enum RecordPresentationPolicy {
     public static let emptyTodayCopy = "今天还没记录，挑一项开始吧"
     public static let showsTodayRecordsOnPicker = false
-    public static let firstRecordCopy = "还没有记录，第一次就是纪录"
+    public static let emptyMetricCopy = "暂无"
+    public static let footerCompletedAtCopy = "今天"
     public static let historyEntryTitle = "兴趣运动（近 30 天）"
     public static let reselectAfterInvalidPlan = "有项目已经不能用了，请重新选择后再保存"
 
@@ -132,9 +133,9 @@ public enum RecordPresentationPolicy {
         record: ActivityRecordDTO?,
         metricType: String?
     ) -> String {
-        guard let record else { return firstRecordCopy }
+        guard let record else { return emptyMetricCopy }
         let score = scoreText(value: record.value, unit: record.unit, metricType: metricType)
-        return "上次记录 \(score) · \(monthDayCaption(record.completedAt))"
+        return "\(score) · \(monthDayCaption(record.completedAt))"
     }
 
     public static func personalBestCaption(
@@ -142,9 +143,9 @@ public enum RecordPresentationPolicy {
         pbEnabled: Bool
     ) -> String? {
         guard pbEnabled else { return nil }
-        guard let value = best?.bestValue else { return firstRecordCopy }
+        guard let value = best?.bestValue else { return emptyMetricCopy }
         let unit = best?.unit?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return unit.isEmpty ? "我的最好成绩 \(value)" : "我的最好成绩 \(value) \(unit)"
+        return unit.isEmpty ? "\(value)" : "\(value) \(unit)"
     }
 
     public static func latestRecord(

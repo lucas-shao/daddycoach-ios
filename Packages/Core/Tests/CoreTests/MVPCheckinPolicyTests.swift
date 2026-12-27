@@ -78,11 +78,11 @@ final class MVPCheckinPolicyTests: XCTestCase {
         XCTAssertEqual(latest?.id, "r2")
         XCTAssertEqual(
             RecordPresentationPolicy.lastRecordCaption(record: latest, metricType: "count"),
-            "上次记录 86 个 · 12-25"
+            "86 个 · 12-25"
         )
         XCTAssertEqual(
             RecordPresentationPolicy.lastRecordCaption(record: nil, metricType: "count"),
-            "还没有记录，第一次就是纪录"
+            "暂无"
         )
 
         let bests = [
@@ -91,7 +91,7 @@ final class MVPCheckinPolicyTests: XCTestCase {
         ]
         let matched = RecordPresentationPolicy.matchingPersonalBest(bests, activityTypeId: "rope")
         XCTAssertEqual(matched?.bestValue, 120)
-        XCTAssertEqual(RecordPresentationPolicy.personalBestCaption(best: matched, pbEnabled: true), "我的最好成绩 120 个")
+        XCTAssertEqual(RecordPresentationPolicy.personalBestCaption(best: matched, pbEnabled: true), "120 个")
         XCTAssertNil(RecordPresentationPolicy.personalBestCaption(best: matched, pbEnabled: false))
 
         XCTAssertEqual(
@@ -112,6 +112,60 @@ final class MVPCheckinPolicyTests: XCTestCase {
         XCTAssertEqual(Set(upserted.map(\.id)), Set(["r1", "r2"]))
         let replaced = RecordPresentationPolicy.upserting(upserted, record: newer)
         XCTAssertEqual(replaced.filter { $0.id == "r2" }.count, 1)
+    }
+
+    func testRecordFooterMetricsCaptionsDropDuplicatedPrefixes() {
+        let minutes = sampleRecord(
+            id: "r-min",
+            type: "piano",
+            value: 20,
+            unit: "分钟",
+            at: "2026-12-27T18:00:00+08:00",
+            date: "2026-12-27"
+        )
+        XCTAssertEqual(
+            RecordPresentationPolicy.lastRecordCaption(record: minutes, metricType: "minutes"),
+            "20 分钟 · 12-27"
+        )
+        XCTAssertEqual(
+            RecordPresentationPolicy.lastRecordCaption(record: nil, metricType: "minutes"),
+            RecordPresentationPolicy.emptyMetricCopy
+        )
+        XCTAssertEqual(RecordPresentationPolicy.emptyMetricCopy, "暂无")
+
+        let pianoBest = PersonalBestItemDTO(
+            activityTypeId: "piano",
+            name: "钢琴",
+            unit: "分钟",
+            bestValue: 20,
+            achievedAt: nil,
+            recordId: "r-min",
+            recentEvents: nil
+        )
+        XCTAssertEqual(
+            RecordPresentationPolicy.personalBestCaption(best: pianoBest, pbEnabled: true),
+            "20 分钟"
+        )
+        XCTAssertEqual(
+            RecordPresentationPolicy.personalBestCaption(best: nil, pbEnabled: true),
+            "暂无"
+        )
+        XCTAssertEqual(
+            RecordPresentationPolicy.personalBestCaption(
+                best: PersonalBestItemDTO(
+                    activityTypeId: "piano",
+                    name: "钢琴",
+                    unit: "分钟",
+                    bestValue: nil,
+                    achievedAt: nil,
+                    recordId: nil,
+                    recentEvents: nil
+                ),
+                pbEnabled: true
+            ),
+            "暂无"
+        )
+        XCTAssertEqual(RecordPresentationPolicy.footerCompletedAtCopy, "今天")
     }
 
     func testMutePersistenceAndPlaybackPolicy() {

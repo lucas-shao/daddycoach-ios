@@ -70,7 +70,7 @@ public struct RecordActivityView: View {
     let source: RecordSource
     let editingRecordId: String?
     @State private var digits = "0"
-    @State private var lastCaption = RecordPresentationPolicy.firstRecordCopy
+    @State private var lastCaption = RecordPresentationPolicy.emptyMetricCopy
     @State private var bestCaption: String?
     @State private var metricsError: String?
     @State private var metricsLoading = false
@@ -245,7 +245,7 @@ public struct RecordActivityView: View {
                 if let bestCaption {
                     metric("我的最好成绩", bestCaption)
                 }
-                metric("完成时间", "今天")
+                metric("完成时间", RecordPresentationPolicy.footerCompletedAtCopy)
             }
         }
     }
@@ -373,8 +373,8 @@ public struct RecordActivityView: View {
             metricsLoading = false
         } else {
             metricsLoading = true
-            lastCaption = RecordPresentationPolicy.firstRecordCopy
-            bestCaption = type?.pbEnabled == false ? nil : RecordPresentationPolicy.firstRecordCopy
+            lastCaption = RecordPresentationPolicy.emptyMetricCopy
+            bestCaption = type?.pbEnabled == false ? nil : RecordPresentationPolicy.emptyMetricCopy
         }
         do {
             let snapshot = try await session.loadRecordMetrics(activityTypeId: resolvedTypeId)

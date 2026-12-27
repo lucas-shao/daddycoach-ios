@@ -146,7 +146,8 @@ final class GrowthRecordPerformanceSessionTests: XCTestCase {
         let snapshot = try await session.loadRecordMetrics(activityTypeId: "rope-1")
         let elapsed = Date().timeIntervalSince(started)
 
-        XCTAssertTrue(snapshot.lastCaption.contains("上次记录"))
+        XCTAssertEqual(snapshot.lastCaption, "20 个 · 12-26")
+        XCTAssertEqual(snapshot.bestCaption, "120 个")
         XCTAssertEqual(transport.count(containing: "/personal-bests/rope-1/events"), 0)
         XCTAssertEqual(transport.count(containing: "/activity-records"), 1)
         XCTAssertEqual(transport.count(containing: "/personal-bests"), 1)
