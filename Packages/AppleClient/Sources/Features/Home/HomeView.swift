@@ -126,11 +126,21 @@ public struct HomeView: View {
     }
 
     private var leftColumn: some View {
-        VStack(spacing: 20) {
-            companionCard(sideBySide: false)
-                .frame(maxHeight: .infinity)
-            weekPersistCard
-                .frame(minHeight: 156)
+        GeometryReader { geo in
+            let weekMinHeight: CGFloat = 156
+            let stackSpacing: CGFloat = 20
+            let companionMinHeight = max(geo.size.height - weekMinHeight - stackSpacing, 0)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: stackSpacing) {
+                    companionCard(sideBySide: false)
+                        .frame(minHeight: companionMinHeight, alignment: .top)
+                    weekPersistCard
+                        .frame(minHeight: weekMinHeight)
+                }
+                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .accessibilityIdentifier("home.leftColumn")
         }
     }
 
@@ -164,6 +174,9 @@ public struct HomeView: View {
                 Text(greetingTitle)
                     .font(.system(size: 25, weight: .bold))
                     .foregroundStyle(DesignTokens.ColorToken.bubbleInk)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
             }
             .padding(.horizontal, 21)
             .padding(.vertical, 14)
@@ -183,23 +196,33 @@ public struct HomeView: View {
                 Text("“\(quote)”")
                     .font(.system(size: 27, weight: .semibold))
                     .foregroundStyle(DesignTokens.ColorToken.ink)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
                     .accessibilityIdentifier("home.dailyPoem.quote")
             }
             if let author = HomeV6Policy.trimmedQuoteField(session.home?.greeting.quoteAuthor) {
                 Text(author)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(DesignTokens.ColorToken.quoteInk)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
                     .accessibilityIdentifier("home.dailyPoem.author")
             }
             if let tip = HomeV6Policy.trimmedQuoteField(session.home?.greeting.funnyTwist) {
                 Text(tip)
                     .font(.system(size: 18))
                     .foregroundStyle(DesignTokens.ColorToken.secondary)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
                     .accessibilityIdentifier("home.dailyPoem.appreciation")
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
         .background(DesignTokens.ColorToken.quoteFill)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .contain)

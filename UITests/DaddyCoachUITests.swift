@@ -92,6 +92,47 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["今天的一句话"].exists)
     }
 
+    func testHomeDailyPoemLongAppreciationWrapsWithoutHidingLeftColumn() {
+        let app = launchFixture("home-daily-poem-long")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+
+        let appreciationCopy = "六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成一片银白，冬天也悄悄变得浪漫起来。"
+        XCTAssertGreaterThanOrEqual(appreciationCopy.count, 40)
+        XCTAssertLessThanOrEqual(appreciationCopy.count, 50)
+
+        let quote = poemElement(app, identifier: "home.dailyPoem.quote", fallback: "“六出飞花入户时，坐看青竹变琼枝。如今好上高楼望，盖尽人间恶路岐。”")
+        let author = poemElement(app, identifier: "home.dailyPoem.author", fallback: "唐·高骈《对雪》全诗出处")
+        let appreciation = poemElement(app, identifier: "home.dailyPoem.appreciation", fallback: appreciationCopy)
+        XCTAssertTrue(quote.waitForExistence(timeout: 4))
+        XCTAssertTrue(author.waitForExistence(timeout: 4))
+        XCTAssertTrue(appreciation.waitForExistence(timeout: 4))
+        XCTAssertEqual(quote.label, "“六出飞花入户时，坐看青竹变琼枝。如今好上高楼望，盖尽人间恶路岐。”")
+        XCTAssertEqual(author.label, "唐·高骈《对雪》全诗出处")
+        XCTAssertEqual(appreciation.label, appreciationCopy)
+        XCTAssertFalse(appreciation.label.contains("…"))
+        XCTAssertFalse(quote.label.contains("…"))
+        XCTAssertFalse(author.label.contains("…"))
+        XCTAssertGreaterThan(appreciation.frame.height, 36, "long appreciation should wrap onto multiple lines")
+        XCTAssertGreaterThan(quote.frame.height, 28, "long quote should wrap instead of truncating")
+        XCTAssertTrue(app.windows.firstMatch.frame.intersects(appreciation.frame), "appreciation should stay on screen")
+
+        revealLeftColumnCoreElements(app)
+        let dadMessage = app.descendants(matching: .any)["home.dadMessage"]
+        XCTAssertTrue(
+            dadMessage.waitForExistence(timeout: 4)
+                || app.staticTexts["爸爸留的话"].waitForExistence(timeout: 2)
+        )
+        XCTAssertTrue(app.staticTexts["本周坚持"].waitForExistence(timeout: 4))
+        let week = app.descendants(matching: .any)["home.weekPersist"]
+        let dadTarget = dadMessage.exists ? dadMessage : app.staticTexts["爸爸留的话"]
+        let weekTarget = week.exists ? week : app.staticTexts["本周坚持"]
+        XCTAssertTrue(app.windows.firstMatch.frame.intersects(dadTarget.frame), "爸爸留的话 should remain visible")
+        XCTAssertTrue(app.windows.firstMatch.frame.intersects(weekTarget.frame), "本周坚持 should remain visible")
+        XCTAssertGreaterThan(dadTarget.frame.height, 20)
+        XCTAssertGreaterThan(weekTarget.frame.height, 20)
+    }
+
     func testUnifiedActivityManageEditsPresetAndDeletesFromPlanAndPicker() {
         let app = launchFixture("activity-manage")
         openWeeklyPlan(app)
@@ -580,10 +621,35 @@ final class DaddyCoachUITests: XCTestCase {
                 || app.staticTexts["home.dailyPoem.author"].waitForExistence(timeout: 1)
         )
         XCTAssertTrue(
-            app.staticTexts["六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成晶莹的玉枝，冬天的雪景真像童话一样美。"].waitForExistence(timeout: 4)
+            app.staticTexts["六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成一片银白，冬天也悄悄变得浪漫起来。"].waitForExistence(timeout: 4)
                 || app.staticTexts["home.dailyPoem.appreciation"].waitForExistence(timeout: 1)
         )
         XCTAssertFalse(app.staticTexts["今天的一句话"].exists)
+    }
+
+    private func poemElement(_ app: XCUIApplication, identifier: String, fallback: String) -> XCUIElement {
+        let identified = app.staticTexts[identifier]
+        if identified.waitForExistence(timeout: 2) {
+            return identified
+        }
+        return app.staticTexts[fallback]
+    }
+
+    private func revealLeftColumnCoreElements(_ app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
+        let dad = app.descendants(matching: .any)["home.dadMessage"]
+        let week = app.staticTexts["本周坚持"]
+        let dadVisible = dad.exists && window.intersects(dad.frame) && dad.frame.height > 20
+        let weekVisible = week.exists && window.intersects(week.frame) && week.frame.height > 12
+        if dadVisible && weekVisible {
+            return
+        }
+        let left = app.descendants(matching: .any)["home.leftColumn"]
+        if left.waitForExistence(timeout: 2) {
+            left.swipeUp()
+        } else {
+            app.swipeUp()
+        }
     }
 
     private func assertWeekdayLabelsVisible(_ app: XCUIApplication) {

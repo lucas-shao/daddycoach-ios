@@ -70,13 +70,27 @@ final class UnifiedActivityAndDailyPoemTests: XCTestCase {
         XCTAssertEqual(HomeV6Policy.quoteTitle, "每日一诗")
         XCTAssertFalse(HomeV6Policy.quoteTitle.contains("今天的一句话"))
         let json = """
-        {"date":"2026-12-27","greetingText":"跳绳计数时大声数出来，比较不容易乱。","quoteText":"六出飞花入户时，坐看青竹变琼枝。","quoteAuthor":"唐·高骈《对雪》","funnyTwist":"六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成晶莹的玉枝，冬天的雪景真像童话一样美。","source":"FALLBACK_BANK"}
+        {"date":"2026-12-27","greetingText":"跳绳计数时大声数出来，比较不容易乱。","quoteText":"六出飞花入户时，坐看青竹变琼枝。","quoteAuthor":"唐·高骈《对雪》","funnyTwist":"六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成一片银白，冬天也悄悄变得浪漫起来。","source":"FALLBACK_BANK"}
         """.data(using: .utf8)!
         let greeting = try JSONDecoder().decode(GreetingDTO.self, from: json)
         XCTAssertEqual(greeting.quoteText, "六出飞花入户时，坐看青竹变琼枝。")
         XCTAssertEqual(greeting.quoteAuthor, "唐·高骈《对雪》")
         XCTAssertTrue(greeting.funnyTwist.contains("六瓣雪花"))
         XCTAssertTrue(HomeV6Policy.showsQuoteAuthor(greeting.quoteAuthor))
+    }
+
+    func testDailyPoemLongAppreciationQuoteAndAuthorStayIntact() {
+        let quote = "六出飞花入户时，坐看青竹变琼枝。如今好上高楼望，盖尽人间恶路岐。"
+        let author = "唐·高骈《对雪》全诗出处"
+        let appreciation = "六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成一片银白，冬天也悄悄变得浪漫起来。"
+        XCTAssertGreaterThanOrEqual(appreciation.count, 40)
+        XCTAssertLessThanOrEqual(appreciation.count, 50)
+        XCTAssertEqual(HomeV6Policy.trimmedQuoteField(quote), quote)
+        XCTAssertEqual(HomeV6Policy.trimmedQuoteField(author), author)
+        XCTAssertEqual(HomeV6Policy.trimmedQuoteField(appreciation), appreciation)
+        XCTAssertFalse(appreciation.contains("…"))
+        XCTAssertFalse(appreciation.contains("..."))
+        XCTAssertTrue(HomeV6Policy.showsQuoteAuthor(author))
     }
 
     func testStateConflictWithoutChineseFallsBackToFriendlyCopy() {
