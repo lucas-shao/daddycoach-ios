@@ -86,7 +86,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         }
         if scenario == UITestLaunchPolicy.customActivityPicker {
             catalog.append(
-                customCatalogItem(
+                Self.customCatalogItem(
                     id: UITestFixture.drawingId,
                     name: "画画",
                     metric: "minutes",
