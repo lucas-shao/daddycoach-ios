@@ -158,8 +158,168 @@ final class DadNoteAndGrowthV1Tests: XCTestCase {
         XCTAssertEqual(GrowthDailyDetailPolicy.dadNoteTitle(for: today, today: today), "爸爸留的话")
     }
 
+    func testRealBackendCheckInDetailDecodesSnakeCaseActivitiesAndMissingPlanResult() throws {
+        let json = """
+        {
+          "businessDate":"2026-12-26",
+          "checkIn":{"status":"partial","plannedCount":2,"completedCount":1,"streakDays":1},
+          "items":[
+            {"planItemId":"p-jg","activityTypeId":"juggling-id","code":"juggling","name":"颠球","status":"completed","explained":false,"completedLater":false},
+            {"planItemId":"p-rd","activityTypeId":"reading-id","code":"reading","name":"阅读","status":"pending","explained":false,"completedLater":false}
+          ],
+          "mandatory":[],
+          "optional":[],
+          "activities":[
+            {"id":"r-jg","activity_type_id":"juggling-id","value":12,"unit":"个","completed_at":"2026-12-26T18:10:00+08:00","is_breakthrough":false,"version":1},
+            {"id":"r-pn-1","activity_type_id":"piano-id","value":20,"unit":"分钟","completed_at":"2026-12-26T18:20:00+08:00","is_breakthrough":false,"version":1},
+            {"id":"r-pn-2","activity_type_id":"piano-id","value":20,"unit":"分钟","completed_at":"2026-12-26T19:10:00+08:00","is_breakthrough":false,"version":1},
+            {"id":"r-dn","activity_type_id":"dance-id","value":50,"unit":"分钟","completed_at":"2026-12-26T19:20:00+08:00","is_breakthrough":false,"version":1},
+            {"id":"r-rp","activity_type_id":"rope-id","value":20,"unit":"个","completed_at":"2026-12-26T19:30:00+08:00","is_breakthrough":false,"version":1}
+          ]
+        }
+        """.data(using: .utf8)!
+        let detail = try JSONDecoder().decode(CheckInDetailDTO.self, from: json)
+        XCTAssertEqual(detail.activities.map(\.activityTypeId), ["juggling-id", "piano-id", "piano-id", "dance-id", "rope-id"])
+        XCTAssertNil(detail.activities.first?.name)
+        XCTAssertNil(detail.activities.first?.source)
+        XCTAssertEqual(detail.activities.first?.completedAt, "2026-12-26T18:10:00+08:00")
+        XCTAssertNil(detail.resolvedItems.first?.result)
+
+        let catalog = sampleCatalog()
+        let records = [
+            record(id: "r-jg", type: "juggling-id", name: "颠球", value: 12, unit: "个", source: "extra", date: "2026-12-26"),
+            record(id: "r-pn-1", type: "piano-id", name: "钢琴", value: 20, unit: "分钟", source: "extra", date: "2026-12-26"),
+            record(id: "r-pn-2", type: "piano-id", name: "钢琴", value: 20, unit: "分钟", source: "extra", date: "2026-12-26"),
+            record(id: "r-dn", type: "dance-id", name: "舞蹈", value: 50, unit: "分钟", source: "extra", date: "2026-12-26"),
+            record(id: "r-rp", type: "rope-id", name: "跳绳", value: 20, unit: "个", source: "extra", date: "2026-12-26")
+        ]
+        let activities = GrowthDailyDetailPolicy.enrichActivities(detail.activities, records: records, catalog: catalog)
+        XCTAssertEqual(activities.map { GrowthDailyDetailPolicy.resolvedActivityName($0, catalog: catalog) }, ["颠球", "钢琴", "钢琴", "舞蹈", "跳绳"])
+
+        let juggling = detail.resolvedItems[0]
+        XCTAssertEqual(
+            GrowthDailyDetailPolicy.planRowValue(juggling, activities: activities, catalog: catalog),
+            "12 个"
+        )
+        XCTAssertEqual(
+            GrowthDailyDetailPolicy.planRowValue(detail.resolvedItems[1], activities: activities, catalog: catalog),
+            "待完成"
+        )
+
+        let extras = GrowthDailyDetailPolicy.extraPracticeGroups(
+            activities: activities,
+            planItems: detail.resolvedItems,
+            catalog: catalog
+        )
+        XCTAssertEqual(Set(extras.map(\.name)), Set(["钢琴", "舞蹈", "跳绳"]))
+        XCTAssertFalse(extras.contains(where: { $0.name == "颠球" || $0.name == "加练" }))
+        let piano = extras.first { $0.name == "钢琴" }!
+        XCTAssertEqual(piano.records.count, 2)
+        let parts = GrowthDailyDetailPolicy.extraScoreParts(group: piano, unit: "分钟", metricType: "minutes")
+        XCTAssertEqual(parts.primary, "20 分钟 × 2")
+        XCTAssertEqual(parts.total, "(共 40 分钟)")
+    }
+
+    func testOptionalPlanCompletionIsNotDuplicatedIntoExtraPractice() throws {
+        let json = """
+        {
+          "businessDate":"2026-12-25",
+          "checkIn":{"status":"completed","plannedCount":1,"completedCount":1},
+          "items":[
+            {"planItemId":"p-rp-25","activityTypeId":"rope-id","code":"rope","name":"跳绳","status":"completed"}
+          ],
+          "mandatory":[],
+          "optional":[],
+          "activities":[
+            {"id":"r-86","activity_type_id":"rope-id","value":86,"unit":"个","completed_at":"2026-12-25T08:42:00+08:00","is_breakthrough":false,"version":1},
+            {"id":"r-120","activity_type_id":"rope-id","value":120,"unit":"个","completed_at":"2026-12-25T18:52:00+08:00","is_breakthrough":true,"version":1}
+          ]
+        }
+        """.data(using: .utf8)!
+        let detail = try JSONDecoder().decode(CheckInDetailDTO.self, from: json)
+        let catalog = sampleCatalog()
+        let records = [
+            record(id: "r-86", type: "rope-id", name: "跳绳", value: 86, unit: "个", source: "extra", date: "2026-12-25"),
+            record(id: "r-120", type: "rope-id", name: "跳绳", value: 120, unit: "个", source: "optional", date: "2026-12-25")
+        ]
+        let activities = GrowthDailyDetailPolicy.enrichActivities(detail.activities, records: records, catalog: catalog)
+        XCTAssertEqual(
+            GrowthDailyDetailPolicy.planRowValue(detail.resolvedItems[0], activities: activities, catalog: catalog),
+            "120 个"
+        )
+        let extras = GrowthDailyDetailPolicy.extraPracticeGroups(
+            activities: activities,
+            planItems: detail.resolvedItems,
+            catalog: catalog
+        )
+        XCTAssertEqual(extras.map(\.name), ["跳绳"])
+        XCTAssertEqual(extras.first?.records.map(\.value), [86])
+        XCTAssertEqual(extras.first?.records.map(\.source), ["extra"])
+    }
+
+    func testMissingActivityNameResolvesFromCatalogByTypeIdOrCode() throws {
+        let catalog = sampleCatalog()
+        let byId = CheckInActivityDTO(id: "a1", activityTypeId: "piano-id", value: 20, unit: "分钟", source: "extra")
+        XCTAssertEqual(GrowthDailyDetailPolicy.resolvedActivityName(byId, catalog: catalog), "钢琴")
+
+        let byCode = try JSONDecoder().decode(
+            CheckInActivityDTO.self,
+            from: Data(#"{"id":"a2","activityCode":"dance","value":50,"unit":"分钟","source":"extra"}"#.utf8)
+        )
+        XCTAssertEqual(GrowthDailyDetailPolicy.resolvedActivityName(byCode, catalog: catalog), "舞蹈")
+        XCTAssertEqual(GrowthDailyDetailPolicy.catalogType(for: byCode, catalog: catalog)?.iconKey, "dance")
+    }
+
+    func testMandatorySourcePlanRecordStaysOutOfExtraPractice() {
+        let catalog = sampleCatalog()
+        let extras = GrowthDailyDetailPolicy.extraPracticeGroups(
+            activities: [
+                CheckInActivityDTO(id: "m1", activityTypeId: "reading-id", name: "阅读", value: nil, unit: nil, source: "mandatory"),
+                CheckInActivityDTO(id: "e1", activityTypeId: "piano-id", value: 20, unit: "分钟", source: "extra")
+            ],
+            planItems: [
+                CheckInDetailItemDTO(planItemId: "p-rd", name: "阅读", status: "completed", completedAt: nil, result: nil, isBreakthrough: false, explained: false, completedLater: false, assignmentNote: nil, activityTypeId: "reading-id", code: "reading")
+            ],
+            catalog: catalog
+        )
+        XCTAssertEqual(extras.map(\.name), ["钢琴"])
+    }
+
     private func decodeHome(_ json: String) throws -> HomeDTO {
         try JSONDecoder().decode(HomeDTO.self, from: Data(json.utf8))
+    }
+
+    private func sampleCatalog() -> [ActivityTypeDTO] {
+        [
+            ActivityTypeDTO(id: "piano-id", code: "piano", name: "钢琴", category: "art", iconKey: "piano", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: nil, hardLimit: nil, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "dance-id", code: "dance", name: "舞蹈", category: "sport", iconKey: "dance", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: nil, hardLimit: nil, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "rope-id", code: "rope", name: "跳绳", category: "sport", iconKey: "rope", metricType: "count", unit: "个", pbEnabled: true, softLimit: nil, hardLimit: nil, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "juggling-id", code: "juggling", name: "颠球", category: "sport", iconKey: "juggling", metricType: "count", unit: "个", pbEnabled: true, softLimit: nil, hardLimit: nil, isPreset: true, isActive: true, version: 1),
+            ActivityTypeDTO(id: "reading-id", code: "reading", name: "阅读", category: "study", iconKey: "reading", metricType: "minutes", unit: "分钟", pbEnabled: false, softLimit: nil, hardLimit: nil, isPreset: true, isActive: true, version: 1)
+        ]
+    }
+
+    private func record(
+        id: String,
+        type: String,
+        name: String,
+        value: Int,
+        unit: String,
+        source: String,
+        date: String
+    ) -> ActivityRecordDTO {
+        ActivityRecordDTO(
+            id: id,
+            activityTypeId: type,
+            name: name,
+            value: value,
+            unit: unit,
+            completedAt: "\(date)T18:00:00+08:00",
+            businessDate: BusinessDate(iso: date)!,
+            source: source,
+            isBreakthrough: false,
+            version: 1
+        )
     }
 
     private func note(content: String?, hasAudio: Bool, date: String) -> DadNoteDTO {

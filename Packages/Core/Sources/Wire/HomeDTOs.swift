@@ -722,12 +722,14 @@ public struct ActivityResultDTO: Codable, Sendable, Hashable {
 public struct CheckInActivityDTO: Codable, Sendable, Hashable {
     public var id: String
     public var activityTypeId: String?
+    public var activityCode: String?
     public var name: String?
     public var value: Int?
     public var unit: String?
     public var completedAt: String?
     public var businessDate: BusinessDate?
     public var source: String?
+    public var planItemId: String?
     public var isBreakthrough: Bool?
     public var version: Int?
 
@@ -741,18 +743,98 @@ public struct CheckInActivityDTO: Codable, Sendable, Hashable {
         businessDate: BusinessDate? = nil,
         source: String? = nil,
         isBreakthrough: Bool? = nil,
-        version: Int? = nil
+        version: Int? = nil,
+        activityCode: String? = nil,
+        planItemId: String? = nil
     ) {
         self.id = id
         self.activityTypeId = activityTypeId
+        self.activityCode = activityCode
         self.name = name
         self.value = value
         self.unit = unit
         self.completedAt = completedAt
         self.businessDate = businessDate
         self.source = source
+        self.planItemId = planItemId
         self.isBreakthrough = isBreakthrough
         self.version = version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexibleCodingKey.self)
+        id = container.decodeFirstPresent(String.self, keys: ["id"]) ?? ""
+        activityTypeId = container.decodeFirstPresent(
+            String.self,
+            keys: ["activityTypeId", "activity_type_id"]
+        )
+        activityCode = container.decodeFirstPresent(
+            String.self,
+            keys: ["activityCode", "activity_code", "code"]
+        )
+        name = container.decodeFirstPresent(
+            String.self,
+            keys: ["name", "activityName", "activity_name"]
+        )
+        value = container.decodeFirstPresent(Int.self, keys: ["value"])
+        unit = container.decodeFirstPresent(String.self, keys: ["unit"])
+        completedAt = container.decodeFirstPresent(String.self, keys: ["completedAt", "completed_at"])
+        if let rawDate = container.decodeFirstPresent(String.self, keys: ["businessDate", "business_date"]) {
+            businessDate = BusinessDate(iso: rawDate)
+        } else {
+            businessDate = nil
+        }
+        source = container.decodeFirstPresent(String.self, keys: ["source"])
+        planItemId = container.decodeFirstPresent(String.self, keys: ["planItemId", "plan_item_id"])
+        isBreakthrough = container.decodeFirstPresent(Bool.self, keys: ["isBreakthrough", "is_breakthrough"])
+        version = container.decodeFirstPresent(Int.self, keys: ["version"])
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: FlexibleCodingKey.self)
+        try container.encode(id, forKey: FlexibleCodingKey("id"))
+        try container.encodeIfPresent(activityTypeId, forKey: FlexibleCodingKey("activityTypeId"))
+        try container.encodeIfPresent(activityCode, forKey: FlexibleCodingKey("activityCode"))
+        try container.encodeIfPresent(name, forKey: FlexibleCodingKey("name"))
+        try container.encodeIfPresent(value, forKey: FlexibleCodingKey("value"))
+        try container.encodeIfPresent(unit, forKey: FlexibleCodingKey("unit"))
+        try container.encodeIfPresent(completedAt, forKey: FlexibleCodingKey("completedAt"))
+        try container.encodeIfPresent(businessDate, forKey: FlexibleCodingKey("businessDate"))
+        try container.encodeIfPresent(source, forKey: FlexibleCodingKey("source"))
+        try container.encodeIfPresent(planItemId, forKey: FlexibleCodingKey("planItemId"))
+        try container.encodeIfPresent(isBreakthrough, forKey: FlexibleCodingKey("isBreakthrough"))
+        try container.encodeIfPresent(version, forKey: FlexibleCodingKey("version"))
+    }
+}
+
+struct FlexibleCodingKey: CodingKey, Hashable {
+    var stringValue: String
+    var intValue: Int?
+
+    init(_ stringValue: String) {
+        self.stringValue = stringValue
+        self.intValue = nil
+    }
+
+    init?(stringValue: String) {
+        self.init(stringValue)
+    }
+
+    init?(intValue: Int) {
+        self.stringValue = String(intValue)
+        self.intValue = intValue
+    }
+}
+
+extension KeyedDecodingContainer where Key == FlexibleCodingKey {
+    func decodeFirstPresent<T: Decodable>(_ type: T.Type, keys: [String]) -> T? {
+        for key in keys {
+            let codingKey = FlexibleCodingKey(key)
+            if contains(codingKey), let value = try? decodeIfPresent(T.self, forKey: codingKey) {
+                return value
+            }
+        }
+        return nil
     }
 }
 

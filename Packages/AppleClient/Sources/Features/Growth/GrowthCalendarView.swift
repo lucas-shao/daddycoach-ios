@@ -437,6 +437,7 @@ public struct GrowthCalendarView: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("growth.detail.plan")
     }
 
@@ -461,7 +462,7 @@ public struct GrowthCalendarView: View {
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(DesignTokens.ColorToken.ink)
             Spacer()
-            Text(GrowthDailyDetailPolicy.planRowValue(item))
+            Text(GrowthDailyDetailPolicy.planRowValue(item, activities: selectedDetail?.activities ?? [], catalog: catalog))
                 .font(.system(size: completed ? 21 : 18, weight: completed ? .bold : .medium))
                 .foregroundStyle(completed ? DesignTokens.ColorToken.ink : Color(red: 138 / 255, green: 144 / 255, blue: 160 / 255))
         }
@@ -495,12 +496,18 @@ public struct GrowthCalendarView: View {
                     extraRow(group)
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("growth.detail.extra")
         }
     }
 
     private func extraRow(_ group: GrowthExtraPracticeGroup) -> some View {
-        let type = catalog.first(where: { $0.id == group.activityTypeId || $0.code == group.activityTypeId })
+        let type = GrowthDailyDetailPolicy.catalogType(
+            activityTypeId: group.activityTypeId,
+            code: group.records.first?.activityCode,
+            name: group.name,
+            catalog: catalog
+        )
         let parts = GrowthDailyDetailPolicy.extraScoreParts(group: group, unit: type?.unit ?? group.records.first?.unit, metricType: type?.metricType)
         return HStack(spacing: 12) {
             Image(systemName: "checkmark")
@@ -653,10 +660,7 @@ public struct GrowthCalendarView: View {
     }
 
     private func catalogType(for item: CheckInDetailItemDTO) -> ActivityTypeDTO? {
-        if let id = item.activityTypeId {
-            return catalog.first(where: { $0.id == id || $0.code == id })
-        }
-        return catalog.first(where: { $0.name == item.name })
+        GrowthDailyDetailPolicy.catalogType(for: item, catalog: catalog)
     }
 
     private func shiftMonth(_ delta: Int) {

@@ -60,6 +60,17 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         if scenario == UITestLaunchPolicy.homeEdit {
             records.append(recordDict(id: "r-en-2", type: UITestFixture.englishId, name: "英语", value: 15, unit: "分钟", at: "2026-12-26T19:30:00+08:00", source: "plan", breakthrough: false))
         }
+        if scenario == UITestLaunchPolicy.growthV1 || scenario == UITestLaunchPolicy.homeLatestNote {
+            records.append(contentsOf: [
+                recordDict(id: "r-rp-25-extra", type: UITestFixture.ropeId, name: "跳绳", value: 86, unit: "个", at: "2026-12-25T08:42:00+08:00", source: "extra", breakthrough: false, date: "2026-12-25"),
+                recordDict(id: "r-rp-25", type: UITestFixture.ropeId, name: "跳绳", value: 120, unit: "个", at: "2026-12-25T18:52:00+08:00", source: "optional", breakthrough: true, date: "2026-12-25"),
+                recordDict(id: "r-jg", type: UITestFixture.jugglingId, name: "颠球", value: 12, unit: "个", at: "2026-12-26T18:10:00+08:00", source: "extra", breakthrough: false),
+                recordDict(id: "r-pn-1", type: UITestFixture.pianoId, name: "钢琴", value: 20, unit: "分钟", at: "2026-12-26T18:20:00+08:00", source: "extra", breakthrough: false),
+                recordDict(id: "r-pn-2", type: UITestFixture.pianoId, name: "钢琴", value: 20, unit: "分钟", at: "2026-12-26T19:10:00+08:00", source: "extra", breakthrough: false),
+                recordDict(id: "r-dn-26", type: UITestFixture.danceId, name: "舞蹈", value: 50, unit: "分钟", at: "2026-12-26T19:20:00+08:00", source: "extra", breakthrough: false),
+                recordDict(id: "r-rp-26", type: UITestFixture.ropeId, name: "跳绳", value: 20, unit: "个", at: "2026-12-26T19:30:00+08:00", source: "extra", breakthrough: false)
+            ])
+        }
         if scenario == UITestLaunchPolicy.homeReason {
             reasonActive = true
             reasonTranscript = "今天下课晚了"
@@ -282,7 +293,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 
-    private func recordDict(id: String, type: String, name: String, value: Int, unit: String, at: String, source: String, breakthrough: Bool) -> [String: Any] {
+    private func recordDict(id: String, type: String, name: String, value: Int, unit: String, at: String, source: String, breakthrough: Bool, date: String = "2026-12-26") -> [String: Any] {
         [
             "id": id,
             "activityTypeId": type,
@@ -290,7 +301,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             "value": value,
             "unit": unit,
             "completedAt": at,
-            "businessDate": "2026-12-26",
+            "businessDate": date,
             "source": source,
             "isBreakthrough": breakthrough,
             "version": 1
@@ -401,12 +412,12 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         if scenario == UITestLaunchPolicy.growthV1 || scenario == UITestLaunchPolicy.homeLatestNote {
             if date == "2026-12-25" {
                 return """
-                {"businessDate":"2026-12-25","checkIn":{"status":"completed","plannedCount":1,"completedCount":1,"streakDays":5},"items":[{"planItemId":"p-rp-25","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","result":{"value":120,"unit":"个"}}],"mandatory":[],"optional":[],"activities":[{"id":"r-rp-25","activityTypeId":"\(UITestFixture.ropeId)","name":"跳绳","value":120,"unit":"个","completedAt":"2026-12-25T18:52:00+08:00","businessDate":"2026-12-25","source":"plan","isBreakthrough":true,"version":1}],"dadNote":{"id":"n-25","targetDate":"2026-12-25","contentType":"TEXT","content":"那天跳绳从 86 个练到 120 个，真坚持！","hasAudio":false,"savedAt":"2026-12-25T21:10:00+08:00","version":1}}
+                {"businessDate":"2026-12-25","checkIn":{"status":"completed","plannedCount":1,"completedCount":1,"streakDays":5},"items":[{"planItemId":"p-rp-25","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[{"planItemId":"p-rp-25","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"optional":[],"activities":[{"id":"r-rp-25-extra","activity_type_id":"\(UITestFixture.ropeId)","value":86,"unit":"个","completed_at":"2026-12-25T08:42:00+08:00","is_breakthrough":false,"version":1},{"id":"r-rp-25","activity_type_id":"\(UITestFixture.ropeId)","value":120,"unit":"个","completed_at":"2026-12-25T18:52:00+08:00","is_breakthrough":true,"version":1}],"dadNote":{"id":"n-25","targetDate":"2026-12-25","contentType":"TEXT","content":"那天跳绳从 86 个练到 120 个，真坚持！","hasAudio":false,"savedAt":"2026-12-25T21:10:00+08:00","version":1}}
                 """
             }
             if date == "2026-12-26" {
                 return """
-                {"businessDate":"2026-12-26","checkIn":{"status":"partial","plannedCount":2,"completedCount":1,"streakDays":1},"items":[{"planItemId":"p-jg","activityTypeId":"\(UITestFixture.jugglingId)","code":"juggling","name":"颠球","status":"completed","result":{"value":12,"unit":"个"}},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending"}],"mandatory":[],"optional":[],"activities":[{"id":"r-jg","activityTypeId":"\(UITestFixture.jugglingId)","name":"颠球","value":12,"unit":"个","completedAt":"2026-12-26T18:10:00+08:00","businessDate":"2026-12-26","source":"plan","isBreakthrough":false,"version":1},{"id":"r-pn-1","activityTypeId":"\(UITestFixture.pianoId)","name":"钢琴","value":20,"unit":"分钟","completedAt":"2026-12-26T18:20:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1},{"id":"r-pn-2","activityTypeId":"\(UITestFixture.pianoId)","name":"钢琴","value":20,"unit":"分钟","completedAt":"2026-12-26T19:10:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1},{"id":"r-dn","activityTypeId":"\(UITestFixture.danceId)","name":"舞蹈","value":50,"unit":"分钟","completedAt":"2026-12-26T19:20:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1},{"id":"r-rp","activityTypeId":"\(UITestFixture.ropeId)","name":"跳绳","value":20,"unit":"个","completedAt":"2026-12-26T19:30:00+08:00","businessDate":"2026-12-26","source":"extra","isBreakthrough":false,"version":1}],"dadNote":{"id":"n-26","targetDate":"2026-12-26","contentType":"TEXT","content":"不错不错，继续加油","hasAudio":false,"savedAt":"2026-12-26T22:40:00+08:00","version":1}}
+                {"businessDate":"2026-12-26","checkIn":{"status":"partial","plannedCount":2,"completedCount":1,"streakDays":1},"items":[{"planItemId":"p-jg","activityTypeId":"\(UITestFixture.jugglingId)","code":"juggling","name":"颠球","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":false,"completedLater":false}],"mandatory":[{"planItemId":"p-jg","activityTypeId":"\(UITestFixture.jugglingId)","code":"juggling","name":"颠球","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"pending","explained":false,"completedLater":false}],"optional":[],"activities":[{"id":"r-jg","activity_type_id":"\(UITestFixture.jugglingId)","value":12,"unit":"个","completed_at":"2026-12-26T18:10:00+08:00","is_breakthrough":false,"version":1},{"id":"r-pn-1","activity_type_id":"\(UITestFixture.pianoId)","value":20,"unit":"分钟","completed_at":"2026-12-26T18:20:00+08:00","is_breakthrough":false,"version":1},{"id":"r-pn-2","activity_type_id":"\(UITestFixture.pianoId)","value":20,"unit":"分钟","completed_at":"2026-12-26T19:10:00+08:00","is_breakthrough":false,"version":1},{"id":"r-dn-26","activity_type_id":"\(UITestFixture.danceId)","value":50,"unit":"分钟","completed_at":"2026-12-26T19:20:00+08:00","is_breakthrough":false,"version":1},{"id":"r-rp-26","activity_type_id":"\(UITestFixture.ropeId)","value":20,"unit":"个","completed_at":"2026-12-26T19:30:00+08:00","is_breakthrough":false,"version":1}],"dadNote":{"id":"n-26","targetDate":"2026-12-26","contentType":"TEXT","content":"不错不错，继续加油","hasAudio":false,"savedAt":"2026-12-26T22:40:00+08:00","version":1}}
                 """
             }
         }

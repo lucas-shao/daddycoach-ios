@@ -90,6 +90,13 @@ extension AppSession {
             throw APIError.decoding("check-in detail missing")
         }
         var sanitized = sanitizedCheckInDetail(detail)
+        let catalog = activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog
+        let dayRecords = (try? await loadActivityRecords(activityTypeId: nil, from: date.iso, to: date.iso)) ?? []
+        sanitized.activities = GrowthDailyDetailPolicy.enrichActivities(
+            sanitized.activities,
+            records: dayRecords,
+            catalog: catalog
+        )
         if sanitized.dadNote == nil {
             if let noteDelivery = try? await authorizedClient().send(Endpoints.dadNote(date: date), idempotencyKey: nil),
                case .finished(let envelope) = noteDelivery,
