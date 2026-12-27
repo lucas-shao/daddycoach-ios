@@ -1,4 +1,5 @@
 import Algorithms
+import LinkPresentation
 import Photos
 import SwiftUI
 import UIKit
@@ -34,22 +35,139 @@ enum ShareCardExportService {
     }
 }
 
+/// 所有打卡图系统分享入口共用：`activityItems` 严格只有 1 个图片源。
+enum ShareCardActivityItemFactory {
+    static let previewTitle = "打卡图"
+
+    static func activityItems(pngData: Data, title: String = previewTitle) -> [Any] {
+        guard let item = ShareCardImageActivityItem(pngData: pngData, title: title) else {
+            return []
+        }
+        return [item]
+    }
+
+    static func makeController(
+        pngData: Data,
+        title: String = previewTitle,
+        onComplete: @escaping (Bool) -> Void
+    ) -> UIActivityViewController {
+        let items = activityItems(pngData: pngData, title: title)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, error in
+            onComplete(error == nil && completed && !items.isEmpty)
+        }
+        return controller
+    }
+
+    static func snapshot(
+        items: [Any],
+        resolvingWith controller: UIActivityViewController,
+        activityType: UIActivity.ActivityType?
+    ) -> ShareCardSharePayloadSnapshot {
+        var uiImageCount = 0
+        var fileURLCount = 0
+        var otherImageCount = 0
+        for item in items {
+            classify(
+                resolvedItem(item, controller: controller, activityType: activityType),
+                uiImageCount: &uiImageCount,
+                fileURLCount: &fileURLCount,
+                otherImageCount: &otherImageCount
+            )
+        }
+        return ShareCardSharePayloadSnapshot(
+            activityItemCount: items.count,
+            resolvedUIImageCount: uiImageCount,
+            resolvedImageFileURLCount: fileURLCount,
+            resolvedOtherImageItemCount: otherImageCount
+        )
+    }
+
+    private static func resolvedItem(
+        _ item: Any,
+        controller: UIActivityViewController,
+        activityType: UIActivity.ActivityType?
+    ) -> Any {
+        guard let source = item as? UIActivityItemSource else { return item }
+        if let resolved = source.activityViewController(controller, itemForActivityType: activityType) {
+            return resolved
+        }
+        return source.activityViewControllerPlaceholderItem(controller)
+    }
+
+    private static func classify(
+        _ item: Any,
+        uiImageCount: inout Int,
+        fileURLCount: inout Int,
+        otherImageCount: inout Int
+    ) {
+        if item is UIImage {
+            uiImageCount += 1
+            return
+        }
+        if let url = item as? URL, url.isFileURL {
+            fileURLCount += 1
+            return
+        }
+        if item is Data || item is NSItemProvider {
+            otherImageCount += 1
+        }
+    }
+}
+
+final class ShareCardImageActivityItem: NSObject, UIActivityItemSource {
+    let pngData: Data
+    let image: UIImage
+    let title: String
+
+    init?(pngData: Data, title: String) {
+        guard !pngData.isEmpty, let image = UIImage(data: pngData) else { return nil }
+        self.pngData = pngData
+        self.image = image
+        self.title = title
+        super.init()
+    }
+
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
+        image
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        itemForActivityType activityType: UIActivity.ActivityType?
+    ) -> Any? {
+        image
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        subjectForActivityType activityType: UIActivity.ActivityType?
+    ) -> String {
+        title
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?
+    ) -> String {
+        UTType.png.identifier
+    }
+
+    func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = title
+        metadata.imageProvider = NSItemProvider(object: image)
+        metadata.iconProvider = NSItemProvider(object: image)
+        return metadata
+    }
+}
+
 struct ShareSheetView: UIViewControllerRepresentable {
     let data: Data
     var onComplete: (Bool) -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let provider = NSItemProvider()
-        provider.registerDataRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { completion in
-            completion(data, nil)
-            return nil
-        }
-        let image = UIImage(data: data) ?? UIImage()
-        let controller = UIActivityViewController(activityItems: [image, provider], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, completed, _, error in
-            onComplete(error == nil && completed)
-        }
-        return controller
+        ShareCardActivityItemFactory.makeController(pngData: data, onComplete: onComplete)
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
@@ -88,16 +206,13 @@ struct ShareAnchorButton: UIViewRepresentable {
         }
 
         func present(from view: UIView, data: Data) {
-            let image = UIImage(data: data) ?? UIImage()
-            let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-            controller.popoverPresentationController?.sourceView = view
-            controller.popoverPresentationController?.sourceRect = view.bounds
-            controller.completionWithItemsHandler = { [weak self] _, completed, _, error in
+            let controller = ShareCardActivityItemFactory.makeController(pngData: data) { [weak self] success in
                 self?.presented = nil
                 self?.parent.isPresented = false
-                self?.parent.onComplete(error == nil)
-                _ = completed
+                self?.parent.onComplete(success)
             }
+            controller.popoverPresentationController?.sourceView = view
+            controller.popoverPresentationController?.sourceRect = view.bounds
             presented = controller
             view.window?.rootViewController?.present(controller, animated: true)
         }
