@@ -113,8 +113,21 @@ public enum GrowthDailyDetailPolicy {
     }
 
     public static func planRowValue(_ item: CheckInDetailItemDTO) -> String {
+        planRowValue(item, activities: [], catalog: [])
+    }
+
+    public static func planRowValue(
+        _ item: CheckInDetailItemDTO,
+        activities: [CheckInActivityDTO],
+        catalog: [ActivityTypeDTO]
+    ) -> String {
         if item.status == PlanItemStatus.completed.rawValue {
-            return resultCaption(item) ?? "已完成"
+            if let caption = resultCaption(item) { return caption }
+            let matched = planCompletionRecords(for: item, activities: activities, planItems: [item], catalog: catalog)
+            if let caption = recordedValueCaption(records: matched, catalog: catalog) {
+                return caption
+            }
+            return "已完成"
         }
         return pendingValue
     }
@@ -188,18 +201,11 @@ public enum GrowthDailyDetailPolicy {
         planItems: [CheckInDetailItemDTO],
         catalog: [ActivityTypeDTO]
     ) -> [GrowthExtraPracticeGroup] {
-        let plannedIds = Set(planItems.compactMap(\.activityTypeId).filter { !$0.isEmpty })
-        let plannedNames = Set(planItems.map(\.name))
         let extras = activities.filter { activity in
-            if let source = activity.source, source == "extra" { return true }
-            if let typeId = activity.activityTypeId, !typeId.isEmpty {
-                if !plannedIds.isEmpty { return !plannedIds.contains(typeId) }
-            }
-            let name = activity.name ?? catalog.first(where: { $0.id == activity.activityTypeId })?.name ?? ""
-            return !plannedNames.contains(name)
+            !isPlanCompletionRecord(activity, activities: activities, planItems: planItems, catalog: catalog)
         }
         let grouped = Dictionary(grouping: extras.filter { !$0.id.isEmpty }) { activity in
-            activity.activityTypeId ?? activity.name ?? activity.id
+            resolvedActivityTypeId(activity, catalog: catalog) ?? activity.name ?? activity.id
         }
         return grouped.keys.sorted().compactMap { key in
             let items = (grouped[key] ?? []).sorted { lhs, rhs in
@@ -209,10 +215,9 @@ public enum GrowthDailyDetailPolicy {
                 return lhs.id < rhs.id
             }
             guard !items.isEmpty else { return nil }
-            let typeId = items.first?.activityTypeId ?? key
-            let name = items.first?.name
-                ?? catalog.first(where: { $0.id == typeId })?.name
-                ?? "加练"
+            let sample = items[0]
+            let typeId = resolvedActivityTypeId(sample, catalog: catalog) ?? key
+            let name = resolvedActivityName(sample, catalog: catalog)
             let total = items.compactMap(\.value).reduce(0, +)
             return GrowthExtraPracticeGroup(
                 activityTypeId: typeId,
@@ -221,6 +226,210 @@ public enum GrowthDailyDetailPolicy {
                 totalValue: total
             )
         }
+    }
+
+    public static func enrichActivities(
+        _ activities: [CheckInActivityDTO],
+        records: [ActivityRecordDTO],
+        catalog: [ActivityTypeDTO]
+    ) -> [CheckInActivityDTO] {
+        let recordsById = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return activities.map { activity in
+            var next = activity
+            if let record = recordsById[activity.id] {
+                if isBlank(next.activityTypeId) { next.activityTypeId = record.activityTypeId }
+                if isBlank(next.name) { next.name = record.name }
+                if next.value == nil { next.value = record.value }
+                if isBlank(next.unit) { next.unit = record.unit }
+                if isBlank(next.completedAt) { next.completedAt = record.completedAt }
+                if next.businessDate == nil { next.businessDate = record.businessDate }
+                if isBlank(next.source) { next.source = record.source }
+                if next.isBreakthrough == nil { next.isBreakthrough = record.isBreakthrough }
+                if next.version == nil { next.version = record.version }
+            }
+            if let type = catalogType(for: next, catalog: catalog) {
+                if isBlank(next.activityTypeId) { next.activityTypeId = type.id }
+                if isBlank(next.activityCode) { next.activityCode = type.code }
+                if isBlank(next.name) { next.name = type.name }
+                if isBlank(next.unit) { next.unit = type.unit }
+            }
+            return next
+        }
+    }
+
+    public static func catalogType(
+        for activity: CheckInActivityDTO,
+        catalog: [ActivityTypeDTO]
+    ) -> ActivityTypeDTO? {
+        catalogType(
+            activityTypeId: activity.activityTypeId,
+            code: activity.activityCode,
+            name: activity.name,
+            catalog: catalog
+        )
+    }
+
+    public static func catalogType(
+        activityTypeId: String?,
+        code: String?,
+        name: String?,
+        catalog: [ActivityTypeDTO]
+    ) -> ActivityTypeDTO? {
+        if let id = trimmed(activityTypeId) {
+            if let match = catalog.first(where: { $0.id == id || $0.code == id }) {
+                return match
+            }
+        }
+        if let code = trimmed(code) {
+            if let match = catalog.first(where: { $0.code == code || $0.id == code }) {
+                return match
+            }
+        }
+        if let name = trimmed(name) {
+            return catalog.first(where: { $0.name == name })
+        }
+        return nil
+    }
+
+    public static func catalogType(
+        for item: CheckInDetailItemDTO,
+        catalog: [ActivityTypeDTO]
+    ) -> ActivityTypeDTO? {
+        catalogType(activityTypeId: item.activityTypeId, code: item.code, name: item.name, catalog: catalog)
+    }
+
+    public static func resolvedActivityName(
+        _ activity: CheckInActivityDTO,
+        catalog: [ActivityTypeDTO]
+    ) -> String {
+        if let name = trimmed(activity.name) { return name }
+        return catalogType(for: activity, catalog: catalog)?.name ?? "加练"
+    }
+
+    public static func resolvedActivityTypeId(
+        _ activity: CheckInActivityDTO,
+        catalog: [ActivityTypeDTO]
+    ) -> String? {
+        if let type = catalogType(for: activity, catalog: catalog) {
+            return type.id
+        }
+        return trimmed(activity.activityTypeId) ?? trimmed(activity.activityCode)
+    }
+
+    public static func isPlanCompletionRecord(
+        _ activity: CheckInActivityDTO,
+        activities: [CheckInActivityDTO],
+        planItems: [CheckInDetailItemDTO],
+        catalog: [ActivityTypeDTO]
+    ) -> Bool {
+        if let planItemId = trimmed(activity.planItemId),
+           planItems.contains(where: { $0.planItemId == planItemId }) {
+            return true
+        }
+        guard let item = matchingPlanItem(for: activity, planItems: planItems, catalog: catalog) else {
+            return false
+        }
+        let source = trimmed(activity.source)?.lowercased()
+        if let source, planCompletionSources.contains(source) {
+            return true
+        }
+        let hasDedicatedPlanRecord = activities.contains { other in
+            guard other.id != activity.id else { return false }
+            guard matchingPlanItem(for: other, planItems: [item], catalog: catalog) != nil else { return false }
+            if let planItemId = trimmed(other.planItemId), planItemId == item.planItemId { return true }
+            if let otherSource = trimmed(other.source)?.lowercased(), planCompletionSources.contains(otherSource) {
+                return true
+            }
+            return false
+        }
+        return !hasDedicatedPlanRecord
+    }
+
+    public static func planCompletionRecords(
+        for item: CheckInDetailItemDTO,
+        activities: [CheckInActivityDTO],
+        planItems: [CheckInDetailItemDTO],
+        catalog: [ActivityTypeDTO]
+    ) -> [CheckInActivityDTO] {
+        activities.filter { activity in
+            matchingPlanItem(for: activity, planItems: [item], catalog: catalog) != nil
+                && isPlanCompletionRecord(activity, activities: activities, planItems: planItems, catalog: catalog)
+        }
+        .sorted { lhs, rhs in
+            let left = lhs.completedAt ?? ""
+            let right = rhs.completedAt ?? ""
+            if left != right { return left < right }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private static let planCompletionSources: Set<String> = ["plan", "optional", "mandatory"]
+
+    private static func matchingPlanItem(
+        for activity: CheckInActivityDTO,
+        planItems: [CheckInDetailItemDTO],
+        catalog: [ActivityTypeDTO]
+    ) -> CheckInDetailItemDTO? {
+        if let planItemId = trimmed(activity.planItemId),
+           let item = planItems.first(where: { $0.planItemId == planItemId }) {
+            return item
+        }
+        let activityType = catalogType(for: activity, catalog: catalog)
+        let activityTypeId = resolvedActivityTypeId(activity, catalog: catalog)
+        let activityName = trimmed(activity.name) ?? activityType?.name
+        return planItems.first { item in
+            if let itemTypeId = trimmed(item.activityTypeId), let activityTypeId, itemTypeId == activityTypeId {
+                return true
+            }
+            if let itemType = catalogType(for: item, catalog: catalog), let activityType, itemType.id == activityType.id {
+                return true
+            }
+            if let itemCode = trimmed(item.code),
+               let activityCode = trimmed(activity.activityCode) ?? activityType?.code,
+               itemCode == activityCode {
+                return true
+            }
+            if let activityName, activityName == item.name {
+                return true
+            }
+            return false
+        }
+    }
+
+    private static func recordedValueCaption(
+        records: [CheckInActivityDTO],
+        catalog: [ActivityTypeDTO]
+    ) -> String? {
+        guard !records.isEmpty else { return nil }
+        let type = records.first.flatMap { catalogType(for: $0, catalog: catalog) }
+        let group = GrowthExtraPracticeGroup(
+            activityTypeId: records.first.flatMap { resolvedActivityTypeId($0, catalog: catalog) } ?? "",
+            name: records.first.map { resolvedActivityName($0, catalog: catalog) } ?? "",
+            records: records,
+            totalValue: records.compactMap(\.value).reduce(0, +)
+        )
+        let parts = extraScoreParts(
+            group: group,
+            unit: type?.unit ?? records.first?.unit,
+            metricType: type?.metricType
+        )
+        if parts.primary == "已完成", records.allSatisfy({ $0.value == nil }) {
+            return nil
+        }
+        if let total = parts.total {
+            return "\(parts.primary) \(total)"
+        }
+        return parts.primary
+    }
+
+    private static func trimmed(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func isBlank(_ value: String?) -> Bool {
+        trimmed(value) == nil
     }
 
     public static func extraScoreParts(

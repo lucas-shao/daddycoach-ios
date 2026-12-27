@@ -202,7 +202,24 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["12 月 26 日 · 今天"].waitForExistence(timeout: 6) || app.staticTexts["growth.detail.title"].waitForExistence(timeout: 1))
         XCTAssertTrue(app.staticTexts["颠球"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["待完成"].exists)
+        XCTAssertTrue(app.staticTexts["12 个"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["已完成"].exists)
         XCTAssertTrue(app.staticTexts["额外加练"].exists)
+        XCTAssertTrue(app.staticTexts["钢琴"].exists)
+        XCTAssertTrue(app.staticTexts["舞蹈"].exists)
+        XCTAssertTrue(app.staticTexts["跳绳"].exists)
+        XCTAssertTrue(app.staticTexts["20 分钟 × 2"].exists || app.staticTexts["20 分钟 × 2 (共 40 分钟)"].exists)
+        XCTAssertTrue(app.staticTexts["(共 40 分钟)"].exists || app.staticTexts["20 分钟 × 2 (共 40 分钟)"].exists)
+        XCTAssertTrue(app.staticTexts["50 分钟"].exists)
+        XCTAssertTrue(app.staticTexts["20 个"].exists)
+        XCTAssertFalse(app.staticTexts["加练"].exists)
+        let extra26 = app.otherElements["growth.detail.extra"]
+        XCTAssertTrue(extra26.waitForExistence(timeout: 2) || app.staticTexts["额外加练"].exists)
+        if extra26.exists {
+            XCTAssertFalse(extra26.staticTexts["颠球"].exists)
+            XCTAssertFalse(extra26.staticTexts["12 个"].exists)
+            XCTAssertFalse(extra26.staticTexts["加练"].exists)
+        }
         XCTAssertTrue(app.staticTexts["爸爸留的话"].exists)
         XCTAssertTrue(app.staticTexts["不错不错，继续加油"].exists)
         XCTAssertFalse(app.buttons["播放留言"].exists)
@@ -213,6 +230,24 @@ final class DaddyCoachUITests: XCTestCase {
         day25.tap()
         XCTAssertTrue(app.staticTexts["12 月 25 日 · 周五"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.staticTexts["那天跳绳从 86 个练到 120 个，真坚持！"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["跳绳"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["120 个"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["86 个"].exists)
+        XCTAssertFalse(app.staticTexts["加练"].exists)
+        XCTAssertFalse(app.staticTexts["已完成"].exists)
+        let plan25 = app.otherElements["growth.detail.plan"]
+        if plan25.waitForExistence(timeout: 2) {
+            XCTAssertTrue(plan25.staticTexts["120 个"].exists)
+            XCTAssertFalse(plan25.staticTexts["已完成"].exists)
+            XCTAssertFalse(plan25.staticTexts["86 个"].exists)
+        }
+        let extra25 = app.otherElements["growth.detail.extra"]
+        if extra25.waitForExistence(timeout: 2) {
+            XCTAssertTrue(extra25.staticTexts["跳绳"].exists)
+            XCTAssertTrue(extra25.staticTexts["86 个"].exists)
+            XCTAssertFalse(extra25.staticTexts["120 个"].exists)
+            XCTAssertFalse(extra25.staticTexts["加练"].exists)
+        }
         XCTAssertFalse(app.buttons["查看这一天的详情"].exists)
 
         if app.buttons["growth.segment.personalBest"].waitForExistence(timeout: 3) {
@@ -247,6 +282,9 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["growth.segment.calendar"].waitForExistence(timeout: 6) || app.staticTexts["打卡日历"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["12 月 25 日 · 周五"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.staticTexts["那天跳绳从 86 个练到 120 个，真坚持！"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["120 个"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["86 个"].exists)
+        XCTAssertFalse(app.staticTexts["加练"].exists)
         app.buttons["growth.back"].tap()
         XCTAssertTrue(app.buttons["home.weeklyPlan"].waitForExistence(timeout: 6) || app.staticTexts["今日打卡"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["爸爸留的话"].exists)
