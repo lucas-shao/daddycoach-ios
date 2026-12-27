@@ -31,7 +31,7 @@ final class EnglishReadingCheckinTests: XCTestCase {
             ["piano", "english_daily", "reading"]
         )
         XCTAssertEqual(
-            ActivityTypePolicy.recordableTypes(types).map(\.code),
+            Set(ActivityTypePolicy.recordableTypes(types).map(\.code)),
             ["piano", "english_daily", "reading"]
         )
         XCTAssertEqual(

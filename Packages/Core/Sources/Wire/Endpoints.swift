@@ -77,6 +77,10 @@ public enum Endpoints {
         Endpoint(method: HTTPMethod.patch, path: "/activity-types/\(id)", body: try JSONBody.encode(body))
     }
 
+    public static func deleteActivityType(id: String, version: Int) -> Endpoint<ActivityTypeDTO> {
+        Endpoint(method: HTTPMethod.delete, path: "/activity-types/\(id)", query: ["version": String(version)])
+    }
+
     public static func checkIns(month: YearMonth) -> Endpoint<CheckInMonthDTO> {
         Endpoint(method: HTTPMethod.get, path: "/check-ins", query: ["month": month.iso])
     }

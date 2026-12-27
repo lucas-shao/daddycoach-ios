@@ -547,6 +547,7 @@ public struct ActivityTypeDTO: Codable, Sendable, Hashable {
     public var hardLimit: Int?
     public var isPreset: Bool
     public var isActive: Bool
+    public var sortOrder: Int
     public var version: Int
 
     public init(
@@ -562,7 +563,8 @@ public struct ActivityTypeDTO: Codable, Sendable, Hashable {
         hardLimit: Int?,
         isPreset: Bool,
         isActive: Bool,
-        version: Int
+        version: Int,
+        sortOrder: Int = 0
     ) {
         self.id = id
         self.code = code
@@ -576,7 +578,26 @@ public struct ActivityTypeDTO: Codable, Sendable, Hashable {
         self.hardLimit = hardLimit
         self.isPreset = isPreset
         self.isActive = isActive
+        self.sortOrder = sortOrder
         self.version = version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        code = try container.decode(String.self, forKey: .code)
+        name = try container.decode(String.self, forKey: .name)
+        category = try container.decode(String.self, forKey: .category)
+        iconKey = try container.decode(String.self, forKey: .iconKey)
+        metricType = try container.decode(String.self, forKey: .metricType)
+        unit = try container.decodeIfPresent(String.self, forKey: .unit)
+        pbEnabled = try container.decode(Bool.self, forKey: .pbEnabled)
+        softLimit = try container.decodeIfPresent(Int.self, forKey: .softLimit)
+        hardLimit = try container.decodeIfPresent(Int.self, forKey: .hardLimit)
+        isPreset = try container.decode(Bool.self, forKey: .isPreset)
+        isActive = try container.decode(Bool.self, forKey: .isActive)
+        sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+        version = try container.decode(Int.self, forKey: .version)
     }
 }
 
@@ -606,6 +627,9 @@ public struct PatchActivityTypeRequest: Codable, Sendable {
     public var version: Int
     public var name: String?
     public var iconKey: String?
+    public var sortOrder: Int?
+    public var metricType: String?
+    public var unit: String?
     public var isActive: Bool?
     public var removeFutureItems: Bool?
 
@@ -613,12 +637,18 @@ public struct PatchActivityTypeRequest: Codable, Sendable {
         version: Int,
         name: String? = nil,
         iconKey: String? = nil,
+        sortOrder: Int? = nil,
+        metricType: String? = nil,
+        unit: String? = nil,
         isActive: Bool? = nil,
         removeFutureItems: Bool? = nil
     ) {
         self.version = version
         self.name = name
         self.iconKey = iconKey
+        self.sortOrder = sortOrder
+        self.metricType = metricType
+        self.unit = unit
         self.isActive = isActive
         self.removeFutureItems = removeFutureItems
     }
@@ -628,6 +658,9 @@ public struct PatchActivityTypeRequest: Codable, Sendable {
         try container.encode(version, forKey: .version)
         try container.encodeIfPresent(name, forKey: .name)
         try container.encodeIfPresent(iconKey, forKey: .iconKey)
+        try container.encodeIfPresent(sortOrder, forKey: .sortOrder)
+        try container.encodeIfPresent(metricType, forKey: .metricType)
+        try container.encodeIfPresent(unit, forKey: .unit)
         try container.encodeIfPresent(isActive, forKey: .isActive)
         try container.encodeIfPresent(removeFutureItems, forKey: .removeFutureItems)
     }

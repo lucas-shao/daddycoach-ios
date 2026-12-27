@@ -87,7 +87,12 @@ final class GrowthAndActivityPagesTests: XCTestCase {
         XCTAssertEqual(ActivityTypePolicy.unit(for: "count", preferred: "次"), "次")
         XCTAssertNil(ActivityTypePolicy.unit(for: "completion", preferred: "个"))
         XCTAssertFalse(ActivityTypePolicy.canChangeUnit(isPreset: false, hasRecords: true))
+        XCTAssertTrue(ActivityTypePolicy.canChangeUnit(isPreset: true, hasRecords: false))
         XCTAssertTrue(ActivityTypePolicy.unitProtectionMessage(hasRecords: true).contains("历史记录"))
+        XCTAssertEqual(ActivityTypePolicy.unitCaption(metricType: "minutes", unit: "分钟"), "按分钟记录")
+        XCTAssertEqual(ActivityTypePolicy.unitCaption(metricType: "count", unit: "个"), "按次数（个）记录")
+        XCTAssertEqual(ActivityTypePolicy.unitCaption(metricType: "count", unit: "次"), "按次记录")
+        XCTAssertFalse(ActivityTypePolicy.unitCaption(metricType: "minutes", unit: "分钟").contains("分钟 · 分钟"))
 
         var many: [ActivityTypeDTO] = []
         for index in 0..<12 {
@@ -107,6 +112,10 @@ final class GrowthAndActivityPagesTests: XCTestCase {
 
         let unit = APIError.http(status: 409, code: "UNIT_LOCKED", message: "unit locked", payload: nil, requestId: nil)
         XCTAssertEqual(ActivityTypeErrorPolicy.userMessage(for: unit), ActivityTypeErrorPolicy.unitLocked)
+
+        let state = APIError.http(status: 409, code: "STATE_CONFLICT", message: "已有记录的项目不能修改记录方式或单位", payload: nil, requestId: nil)
+        XCTAssertEqual(ActivityTypeErrorPolicy.userMessage(for: state), "已有记录的项目不能修改记录方式或单位")
+        XCTAssertTrue(ActivityTypeErrorPolicy.isBusinessFailure(state))
 
         let network = APIError.transport("offline")
         XCTAssertEqual(ActivityTypeErrorPolicy.userMessage(for: network), ActivityTypeErrorPolicy.networkUnavailable)

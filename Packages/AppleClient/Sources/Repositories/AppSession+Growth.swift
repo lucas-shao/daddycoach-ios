@@ -29,8 +29,7 @@ extension AppSession {
                 idempotencyKey: UUID().uuidString
             )
             if case .finished = delivery {
-                await refreshActivityTypes()
-                await refreshHome()
+                await refreshManagedActivitySurfaces()
                 return nil
             }
             return ActivityTypeErrorPolicy.genericFailure
@@ -44,6 +43,9 @@ extension AppSession {
         version: Int,
         name: String? = nil,
         iconKey: String? = nil,
+        sortOrder: Int? = nil,
+        metricType: String? = nil,
+        unit: String? = nil,
         isActive: Bool? = nil,
         removeFutureItems: Bool? = nil
     ) async -> String? {
@@ -57,6 +59,9 @@ extension AppSession {
             version: version,
             name: name.map(ActivityTypePolicy.trimmedName),
             iconKey: iconKey,
+            sortOrder: sortOrder,
+            metricType: metricType,
+            unit: unit,
             isActive: isActive,
             removeFutureItems: removeFutureItems
         )
@@ -66,14 +71,36 @@ extension AppSession {
                 idempotencyKey: UUID().uuidString
             )
             if case .finished = delivery {
-                await refreshActivityTypes()
-                await refreshHome()
+                await refreshManagedActivitySurfaces()
                 return nil
             }
             return ActivityTypeErrorPolicy.genericFailure
         } catch {
             return ActivityTypeErrorPolicy.userMessage(for: error)
         }
+    }
+
+    public func deleteActivityType(id: String, version: Int) async -> String? {
+        do {
+            let delivery = try await authorizedClient().send(
+                Endpoints.deleteActivityType(id: id, version: version),
+                idempotencyKey: UUID().uuidString
+            )
+            if case .finished = delivery {
+                await refreshManagedActivitySurfaces()
+                return nil
+            }
+            return ActivityTypeErrorPolicy.genericFailure
+        } catch {
+            return ActivityTypeErrorPolicy.userMessage(for: error)
+        }
+    }
+
+    private func refreshManagedActivitySurfaces() async {
+        await refreshActivityTypes()
+        await refreshWeeklyPlan(nextWeek: false)
+        await refreshWeeklyPlan(nextWeek: true)
+        await refreshHome()
     }
 
     public func loadCheckInMonth(_ month: YearMonth) async throws -> CheckInMonthDTO {
