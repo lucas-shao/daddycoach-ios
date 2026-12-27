@@ -14,14 +14,18 @@ public final class LocalNotificationScheduler: NSObject, NotificationScheduling,
 
     public override init() {
         super.init()
+        // Package unit tests run inside Xcode's Agents process, not an .app bundle.
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         UNUserNotificationCenter.current().delegate = self
     }
 
     public func requestAuthorization() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return false }
+        return (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
     public func reschedule(preferences: ReminderPreferences, days: [DayPlanSnapshot], now: Date) async {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let planned = ReminderPlanner.plan(now: now, preferences: preferences, days: days)
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
@@ -54,7 +58,8 @@ public final class LocalNotificationScheduler: NSObject, NotificationScheduling,
     }
 
     public func pendingIdentifiers() async -> [String] {
-        await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return [] }
+        return await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
     }
 
     public func userNotificationCenter(

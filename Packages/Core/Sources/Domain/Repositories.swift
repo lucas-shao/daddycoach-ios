@@ -25,6 +25,10 @@ public protocol DeviceTokenStore: Sendable {
 public protocol FamilyConfigStore: Sendable {
     func loadNickname() -> String?
     func saveNickname(_ nickname: String)
+    func loadDadAvatarMediaId() -> String?
+    func saveDadAvatarMediaId(_ mediaId: String?)
+    func loadLastBusinessDateISO() -> String?
+    func saveLastBusinessDateISO(_ iso: String?)
 }
 
 public protocol SnapshotStore: Sendable {

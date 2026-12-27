@@ -85,6 +85,27 @@ final class DaddyCoachUITests: XCTestCase {
         assertDailyPoemVisible(app)
     }
 
+    func testRecordSubmitShowsSuccessToastBeforeDelayedHomeRefresh() {
+        let app = launchFixture("record-submit-fast-feedback")
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6) || app.buttons["home.goRecord.阅读"].waitForExistence(timeout: 2))
+        let goReading = app.buttons["home.goRecord.阅读"]
+        XCTAssertTrue(goReading.waitForExistence(timeout: 6))
+        goReading.tap()
+        let twenty = app.buttons["record.minutes.20"]
+        XCTAssertTrue(twenty.waitForExistence(timeout: 4) || app.buttons["20 分钟"].waitForExistence(timeout: 1))
+        (twenty.exists ? twenty : app.buttons["20 分钟"]).tap()
+        let record = app.buttons["记好啦"]
+        XCTAssertTrue(record.waitForExistence(timeout: 4))
+        record.tap()
+        let toast = app.staticTexts["record.success.toast"]
+        let toastFallback = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "已记好啦")).firstMatch
+        XCTAssertTrue(
+            toast.waitForExistence(timeout: 2) || toastFallback.waitForExistence(timeout: 1),
+            "success toast should appear without waiting for the delayed home refresh"
+        )
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6) || app.buttons["home.weeklyPlan"].waitForExistence(timeout: 2))
+    }
+
     func testHomeDailyPoemShowsTitleQuoteAuthorAndAppreciation() {
         let app = launchFixture("home-v6")
         XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))

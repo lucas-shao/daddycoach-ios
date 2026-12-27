@@ -104,3 +104,4 @@ schemes:
       targets:
         - DaddyCoachUITests
         - package: Core/CoreTests
+        - package: AppleClient/AppleClientTests

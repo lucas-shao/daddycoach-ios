@@ -70,10 +70,7 @@ public struct HomeView: View {
         }
         .task {
             await session.refreshHome()
-            await session.refreshTodayActivityRecords()
-            await session.refreshWeekCheckIns()
             session.refreshPlanCompletePrompt()
-            await session.loadDadAvatarImage()
         }
         .onDisappear {
             session.acknowledgePlanCompletePromptIfNeeded()

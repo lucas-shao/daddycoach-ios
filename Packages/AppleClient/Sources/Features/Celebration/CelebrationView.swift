@@ -95,12 +95,16 @@ public struct CelebrationView: View {
             }
         }
         .task {
-            await session.prepareCelebrationPresentation()
+            async let photo: Void = session.prepareCelebrationPresentation()
+            let played: Bool
             if session.suppressCelebrationAutoPlay {
                 session.suppressCelebrationAutoPlay = false
-                return
+                played = false
+            } else {
+                async let voice = session.autoPlayCelebrationVoice()
+                played = await voice
             }
-            let played = await session.autoPlayCelebrationVoice()
+            await photo
             if let eventId = session.celebration?.celebration?.eventId {
                 let body = CelebrationReceiptRequest(presented: true, played: played, skipped: false)
                 _ = try? await session.authorizedClient().send(
