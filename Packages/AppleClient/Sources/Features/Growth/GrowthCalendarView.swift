@@ -508,7 +508,13 @@ public struct GrowthCalendarView: View {
             name: group.name,
             catalog: catalog
         )
-        let parts = GrowthDailyDetailPolicy.extraScoreParts(group: group, unit: type?.unit ?? group.records.first?.unit, metricType: type?.metricType)
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: group.records.first?.unit,
+            payloadMetricType: group.records.first?.metricType,
+            catalogUnit: type?.unit,
+            catalogMetricType: type?.metricType
+        )
+        let parts = GrowthDailyDetailPolicy.extraScoreParts(group: group, unit: display.unit, metricType: display.metricType)
         return HStack(spacing: 12) {
             Image(systemName: "checkmark")
                 .font(.system(size: 13, weight: .bold))

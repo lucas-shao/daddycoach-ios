@@ -341,12 +341,16 @@ public final class AppSession {
 
     public func refreshActivityTypes() async {
         do {
-            let delivery = try await authorizedClient().send(Endpoints.activityTypes(), idempotencyKey: nil)
+            let delivery = try await authorizedClient().send(Endpoints.activityTypes(includeInactive: true), idempotencyKey: nil)
             if case .finished(let page) = delivery {
                 let visible = ActivityVisibilityPolicy.visibleTypes(page.items)
-                activityTypeCatalog = visible
-                activityTypes = visible.filter(\.isActive)
-                persistActivityTypeCatalog(visible)
+                let retained = ActivityTypeIdentity.retainingKnownMetadata(
+                    fetched: visible,
+                    previous: activityTypeCatalog.isEmpty ? loadCachedActivityTypeCatalog() : activityTypeCatalog
+                )
+                activityTypeCatalog = retained
+                activityTypes = retained.filter(\.isActive)
+                persistActivityTypeCatalog(retained)
             }
         } catch {
             restoreCachedActivityTypes()
@@ -1476,7 +1480,7 @@ public final class AppSession {
     public func loadRecordMetrics(activityTypeId: String) async throws -> RecordMetricsSnapshot {
         let records = try await loadActivityRecords(activityTypeId: activityTypeId, from: nil, to: nil)
         let latest = RecordPresentationPolicy.latestRecord(records, activityTypeId: activityTypeId)
-        let type = (activityTypeCatalog + activityTypes).first(where: { $0.id == activityTypeId || $0.code == activityTypeId })
+        let type = ActivityTypeIdentity.catalogEntry(matching: activityTypeId, in: activityTypeCatalog + activityTypes)
         var best: PersonalBestItemDTO?
         if type?.pbEnabled != false {
             let bests = try await loadPersonalBests()
@@ -1486,7 +1490,10 @@ public final class AppSession {
             }
         }
         return RecordMetricsSnapshot(
-            lastCaption: RecordPresentationPolicy.lastRecordCaption(record: latest, metricType: type?.metricType),
+            lastCaption: RecordPresentationPolicy.lastRecordCaption(
+                record: latest,
+                metricType: latest?.metricType ?? type?.metricType ?? ActivityMetricDisplayPolicy.inferredMetricType(unit: latest?.unit ?? type?.unit)
+            ),
             bestCaption: RecordPresentationPolicy.personalBestCaption(best: best, pbEnabled: type?.pbEnabled ?? true)
         )
     }

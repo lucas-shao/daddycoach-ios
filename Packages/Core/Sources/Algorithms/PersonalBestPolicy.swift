@@ -24,8 +24,23 @@ public enum PersonalBestPolicy {
         "已有 \(count) 项纪录"
     }
 
-    public static func metricLabel(metricType: String?) -> String {
-        metricType == MetricType.minutes.rawValue ? durationMetricLabel : countMetricLabel
+    public static func metricLabel(metricType: String?, unit: String? = nil) -> String {
+        let resolved = ActivityMetricDisplayPolicy.resolvedMetricType(
+            payload: metricType,
+            unit: unit,
+            catalog: nil
+        )
+        return resolved == MetricType.minutes.rawValue ? durationMetricLabel : countMetricLabel
+    }
+
+    public static func metricLabel(for item: PersonalBestItemDTO, catalogType: ActivityTypeDTO?) -> String {
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: item.unit,
+            payloadMetricType: item.metricType,
+            catalogUnit: catalogType?.unit,
+            catalogMetricType: catalogType?.metricType
+        )
+        return metricLabel(metricType: display.metricType, unit: display.unit)
     }
 
     public static func gridColumnCount(recordCount: Int) -> Int {

@@ -383,6 +383,69 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["打卡图"].exists)
     }
 
+    func testSecondCustomActivityAppearsInRecordPickerAndOpensRecordScreen() {
+        let app = launchFixture("custom-activity-picker")
+        let extra = app.buttons["home.extraPractice"]
+        XCTAssertTrue(extra.waitForExistence(timeout: 6) || app.buttons["额外加练，记录计划外的活动"].waitForExistence(timeout: 2))
+        (extra.exists ? extra : app.buttons["额外加练，记录计划外的活动"]).tap()
+        XCTAssertTrue(app.staticTexts["记一下 · 兴趣与运动"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["画画"].waitForExistence(timeout: 4))
+
+        (app.buttons["＋ 我的项目"].exists ? app.buttons["＋ 我的项目"] : app.buttons["+ 我的项目"]).tap()
+        XCTAssertTrue(app.staticTexts["我的项目"].waitForExistence(timeout: 6))
+        (app.buttons["activity.manage.create"].exists ? app.buttons["activity.manage.create"] : app.buttons["新增项目"]).tap()
+        let nameField = app.textFields["activity.manage.name"].exists ? app.textFields["activity.manage.name"] : app.textFields["项目名称，1 到 12 个字"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 4))
+        nameField.tap()
+        nameField.typeText("书法")
+        (app.buttons["activity.manage.save"].exists ? app.buttons["activity.manage.save"] : app.buttons["添加"]).tap()
+        XCTAssertTrue(app.staticTexts["书法"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["画画"].exists)
+
+        if app.navigationBars.buttons.element(boundBy: 0).waitForExistence(timeout: 3) {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        } else if app.buttons["返回"].waitForExistence(timeout: 2) {
+            app.buttons["返回"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["记一下 · 兴趣与运动"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["画画"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["书法"].waitForExistence(timeout: 4))
+
+        let calligraphy = app.buttons["record.picker.01CSTM00000000000000000001"]
+        if calligraphy.waitForExistence(timeout: 3) {
+            calligraphy.tap()
+        } else {
+            app.staticTexts["书法"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["书法"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["记好啦"].waitForExistence(timeout: 4) || app.otherElements["record.page"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["这次连续练习了多久？"].exists || app.staticTexts["记一次连续练习的时长"].exists)
+    }
+
+    func testSoftDeletedPianoKeepsHomeUnitAndPersonalBestDurationLabel() {
+        let app = launchFixture("piano-soft-deleted")
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["钢琴"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["20 分钟"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["20"].exists)
+
+        openGrowth(app)
+        if app.buttons["growth.segment.personalBest"].waitForExistence(timeout: 4) {
+            app.buttons["growth.segment.personalBest"].tap()
+        } else {
+            app.buttons["个人最佳"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["个人最佳"].waitForExistence(timeout: 6))
+        let pianoCard = app.otherElements["growth.personalBest.钢琴"]
+        XCTAssertTrue(pianoCard.waitForExistence(timeout: 6) || app.staticTexts["钢琴"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["单次最长"].waitForExistence(timeout: 4))
+        if pianoCard.exists {
+            XCTAssertTrue(pianoCard.staticTexts["单次最长"].exists)
+            XCTAssertFalse(pianoCard.staticTexts["一次最多"].exists)
+        }
+        XCTAssertTrue(app.staticTexts["一次最多"].exists)
+    }
+
     func testHomeAllCompleteKeepsSingleGenerateTodayCardButton() {
         let app = launchFixture("home-complete")
         XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))

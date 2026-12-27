@@ -38,6 +38,7 @@ public struct ActivityRecordDTO: Codable, Sendable, Hashable {
     public var name: String?
     public var value: Int?
     public var unit: String?
+    public var metricType: String?
     public var completedAt: String
     public var businessDate: BusinessDate
     public var source: String
@@ -54,18 +55,62 @@ public struct ActivityRecordDTO: Codable, Sendable, Hashable {
         businessDate: BusinessDate,
         source: String,
         isBreakthrough: Bool,
-        version: Int
+        version: Int,
+        metricType: String? = nil
     ) {
         self.id = id
         self.activityTypeId = activityTypeId
         self.name = name
         self.value = value
         self.unit = unit
+        self.metricType = metricType
         self.completedAt = completedAt
         self.businessDate = businessDate
         self.source = source
         self.isBreakthrough = isBreakthrough
         self.version = version
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexibleCodingKey.self)
+        id = container.decodeFirstPresent(String.self, keys: ["id"]) ?? ""
+        activityTypeId = container.decodeFirstPresent(
+            String.self,
+            keys: ["activityTypeId", "activity_type_id"]
+        ) ?? ""
+        name = container.decodeFirstPresent(String.self, keys: ["name", "activityName", "activity_name"])
+        value = container.decodeFirstPresent(Int.self, keys: ["value"])
+        unit = container.decodeFirstPresent(String.self, keys: ["unit"])
+        metricType = container.decodeFirstPresent(String.self, keys: ["metricType", "metric_type"])
+        completedAt = container.decodeFirstPresent(String.self, keys: ["completedAt", "completed_at"]) ?? ""
+        if let rawDate = container.decodeFirstPresent(String.self, keys: ["businessDate", "business_date"]) {
+            businessDate = BusinessDate(iso: rawDate) ?? BusinessDate(iso: "1970-01-01")!
+        } else {
+            businessDate = BusinessDate(iso: "1970-01-01")!
+        }
+        source = container.decodeFirstPresent(String.self, keys: ["source"]) ?? ""
+        isBreakthrough = container.decodeFirstPresent(Bool.self, keys: ["isBreakthrough", "is_breakthrough"]) ?? false
+        version = container.decodeFirstPresent(Int.self, keys: ["version"]) ?? 1
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(activityTypeId, forKey: .activityTypeId)
+        try container.encodeIfPresent(name, forKey: .name)
+        try container.encodeIfPresent(value, forKey: .value)
+        try container.encodeIfPresent(unit, forKey: .unit)
+        try container.encodeIfPresent(metricType, forKey: .metricType)
+        try container.encode(completedAt, forKey: .completedAt)
+        try container.encode(businessDate, forKey: .businessDate)
+        try container.encode(source, forKey: .source)
+        try container.encode(isBreakthrough, forKey: .isBreakthrough)
+        try container.encode(version, forKey: .version)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, activityTypeId, name, value, unit, metricType
+        case completedAt, businessDate, source, isBreakthrough, version
     }
 }
 
@@ -185,6 +230,7 @@ public struct PersonalBestItemDTO: Codable, Sendable, Hashable {
     public var activityTypeId: String
     public var name: String
     public var unit: String?
+    public var metricType: String?
     public var bestValue: Int?
     public var achievedAt: String?
     public var recordId: String?
@@ -197,15 +243,48 @@ public struct PersonalBestItemDTO: Codable, Sendable, Hashable {
         bestValue: Int?,
         achievedAt: String?,
         recordId: String?,
-        recentEvents: [BreakthroughEventDTO]?
+        recentEvents: [BreakthroughEventDTO]?,
+        metricType: String? = nil
     ) {
         self.activityTypeId = activityTypeId
         self.name = name
         self.unit = unit
+        self.metricType = metricType
         self.bestValue = bestValue
         self.achievedAt = achievedAt
         self.recordId = recordId
         self.recentEvents = recentEvents
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexibleCodingKey.self)
+        activityTypeId = container.decodeFirstPresent(
+            String.self,
+            keys: ["activityTypeId", "activity_type_id"]
+        ) ?? ""
+        name = container.decodeFirstPresent(String.self, keys: ["name", "activityName", "activity_name"]) ?? ""
+        unit = container.decodeFirstPresent(String.self, keys: ["unit"])
+        metricType = container.decodeFirstPresent(String.self, keys: ["metricType", "metric_type"])
+        bestValue = container.decodeFirstPresent(Int.self, keys: ["bestValue", "best_value"])
+        achievedAt = container.decodeFirstPresent(String.self, keys: ["achievedAt", "achieved_at"])
+        recordId = container.decodeFirstPresent(String.self, keys: ["recordId", "record_id"])
+        recentEvents = container.decodeFirstPresent([BreakthroughEventDTO].self, keys: ["recentEvents", "recent_events"])
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(activityTypeId, forKey: .activityTypeId)
+        try container.encode(name, forKey: .name)
+        try container.encodeIfPresent(unit, forKey: .unit)
+        try container.encodeIfPresent(metricType, forKey: .metricType)
+        try container.encodeIfPresent(bestValue, forKey: .bestValue)
+        try container.encodeIfPresent(achievedAt, forKey: .achievedAt)
+        try container.encodeIfPresent(recordId, forKey: .recordId)
+        try container.encodeIfPresent(recentEvents, forKey: .recentEvents)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case activityTypeId, name, unit, metricType, bestValue, achievedAt, recordId, recentEvents
     }
 }
 

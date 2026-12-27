@@ -84,7 +84,13 @@ public struct PersonalBestView: View {
     }
 
     private func bestCard(_ item: PersonalBestItemDTO) -> some View {
-        let type = catalog.first(where: { $0.id == item.activityTypeId })
+        let type = ActivityTypeIdentity.catalogEntry(matching: item.activityTypeId, in: catalog)
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: item.unit,
+            payloadMetricType: item.metricType,
+            catalogUnit: type?.unit,
+            catalogMetricType: type?.metricType
+        )
         return DCCard {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top) {
@@ -96,7 +102,7 @@ public struct PersonalBestView: View {
                         Text(item.name)
                             .font(.system(size: 26, weight: .bold))
                             .foregroundStyle(DesignTokens.ColorToken.ink)
-                        Text(PersonalBestPolicy.metricLabel(metricType: type?.metricType))
+                        Text(PersonalBestPolicy.metricLabel(metricType: display.metricType, unit: display.unit))
                             .font(.system(size: 16))
                             .foregroundStyle(Color(red: 138 / 255, green: 144 / 255, blue: 160 / 255))
                     }
@@ -116,7 +122,7 @@ public struct PersonalBestView: View {
                     Text("\(item.bestValue ?? 0)")
                         .font(.system(size: 84, weight: .bold))
                         .foregroundStyle(DesignTokens.ColorToken.ink)
-                    Text(item.unit ?? type?.unit ?? "")
+                    Text(display.unit ?? "")
                         .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(DesignTokens.ColorToken.ink)
                 }

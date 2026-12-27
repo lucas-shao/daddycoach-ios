@@ -759,6 +759,7 @@ public struct CheckInActivityDTO: Codable, Sendable, Hashable {
     public var name: String?
     public var value: Int?
     public var unit: String?
+    public var metricType: String?
     public var completedAt: String?
     public var businessDate: BusinessDate?
     public var source: String?
@@ -778,7 +779,8 @@ public struct CheckInActivityDTO: Codable, Sendable, Hashable {
         isBreakthrough: Bool? = nil,
         version: Int? = nil,
         activityCode: String? = nil,
-        planItemId: String? = nil
+        planItemId: String? = nil,
+        metricType: String? = nil
     ) {
         self.id = id
         self.activityTypeId = activityTypeId
@@ -786,6 +788,7 @@ public struct CheckInActivityDTO: Codable, Sendable, Hashable {
         self.name = name
         self.value = value
         self.unit = unit
+        self.metricType = metricType
         self.completedAt = completedAt
         self.businessDate = businessDate
         self.source = source
@@ -811,6 +814,7 @@ public struct CheckInActivityDTO: Codable, Sendable, Hashable {
         )
         value = container.decodeFirstPresent(Int.self, keys: ["value"])
         unit = container.decodeFirstPresent(String.self, keys: ["unit"])
+        metricType = container.decodeFirstPresent(String.self, keys: ["metricType", "metric_type"])
         completedAt = container.decodeFirstPresent(String.self, keys: ["completedAt", "completed_at"])
         if let rawDate = container.decodeFirstPresent(String.self, keys: ["businessDate", "business_date"]) {
             businessDate = BusinessDate(iso: rawDate)
@@ -831,6 +835,7 @@ public struct CheckInActivityDTO: Codable, Sendable, Hashable {
         try container.encodeIfPresent(name, forKey: FlexibleCodingKey("name"))
         try container.encodeIfPresent(value, forKey: FlexibleCodingKey("value"))
         try container.encodeIfPresent(unit, forKey: FlexibleCodingKey("unit"))
+        try container.encodeIfPresent(metricType, forKey: FlexibleCodingKey("metricType"))
         try container.encodeIfPresent(completedAt, forKey: FlexibleCodingKey("completedAt"))
         try container.encodeIfPresent(businessDate, forKey: FlexibleCodingKey("businessDate"))
         try container.encodeIfPresent(source, forKey: FlexibleCodingKey("source"))

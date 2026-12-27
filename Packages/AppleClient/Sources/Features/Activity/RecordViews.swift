@@ -20,7 +20,7 @@ public struct RecordPickerView: View {
                 .font(DesignTokens.FontToken.caption)
                 .foregroundStyle(DesignTokens.ColorToken.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                ForEach(displayTypes, id: \.code) { type in
+                ForEach(displayTypes, id: \.id) { type in
                     Button {
                         session.navigate(.recordActivity(activityTypeId: ActivityTypeIdentity.navigationId(for: type), planItemId: nil, source: .extra))
                     } label: {
@@ -38,6 +38,8 @@ public struct RecordPickerView: View {
                     }
                     .buttonStyle(.plain)
                     .dcMinTouch()
+                    .accessibilityIdentifier("record.picker.\(ActivityTypeIdentity.listIdentity(for: type))")
+                    .accessibilityLabel(type.name)
                 }
             }
             HStack {
@@ -258,8 +260,8 @@ public struct RecordActivityView: View {
 
     private var type: ActivityTypeDTO? {
         let raw = editingRecord?.activityTypeId ?? activityTypeId
-        return session.activityTypes.first(where: { $0.id == raw || $0.code == raw })
-            ?? session.activityTypeCatalog.first(where: { $0.id == raw || $0.code == raw })
+        return ActivityTypeIdentity.catalogEntry(matching: raw, in: session.activityTypes)
+            ?? ActivityTypeIdentity.catalogEntry(matching: raw, in: session.activityTypeCatalog)
     }
 
     private var resolvedTypeId: String {
@@ -267,12 +269,17 @@ public struct RecordActivityView: View {
         let catalog = session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
         return ActivityTypeIdentity.resolvedServerId(raw: type?.id.isEmpty == false ? (type?.id ?? raw) : raw, catalog: catalog)
             ?? ActivityTypeIdentity.resolvedServerId(raw: raw, catalog: catalog)
-            ?? type?.code
             ?? raw
     }
 
     private var unit: String {
-        ActivityRecordPolicy.unitLabel(metricType: type?.metricType ?? "minutes", unit: type?.unit ?? editingRecord?.unit)
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: editingRecord?.unit,
+            payloadMetricType: editingRecord?.metricType,
+            catalogUnit: type?.unit,
+            catalogMetricType: type?.metricType
+        )
+        return ActivityRecordPolicy.unitLabel(metricType: display.metricType ?? "minutes", unit: display.unit)
     }
 
     private var parsedValue: Int? { Int(digits) }

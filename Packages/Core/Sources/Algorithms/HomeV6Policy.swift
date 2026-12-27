@@ -158,8 +158,16 @@ public enum HomeV6Policy {
         if metricType == MetricType.completion.rawValue {
             return group.isMerged ? "共 \(group.count) 次" : "已完成"
         }
-        let resolvedUnit = (unit?.isEmpty == false ? unit : nil)
-            ?? ActivityRecordPolicy.unitLabel(metricType: metricType ?? "", unit: unit)
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: unit ?? group.records.first?.unit,
+            payloadMetricType: metricType ?? group.records.first?.metricType,
+            catalogUnit: group.records.first?.unit,
+            catalogMetricType: group.records.first?.metricType
+        )
+        let resolvedUnit = display.unit ?? ""
+        if display.metricType == MetricType.completion.rawValue {
+            return group.isMerged ? "共 \(group.count) 次" : "已完成"
+        }
         if group.isMerged {
             if resolvedUnit.isEmpty { return "共 \(group.totalValue)" }
             return "共 \(group.totalValue) \(resolvedUnit)"

@@ -10,6 +10,7 @@ public enum UITestFixture {
     static let ropeId = "01ROPE00000000000000000001"
     static let danceId = "01DANCE0000000000000000001"
     static let jugglingId = "01JUGGLING00000000000000001"
+    static let drawingId = "01DRAWING00000000000000001"
 
     @MainActor
     public static func makeSession(scenario: String) -> AppSession {
@@ -83,6 +84,27 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             reasonTranscript = "今天下课晚了"
             reasonTag = "late_class"
         }
+        if scenario == UITestLaunchPolicy.customActivityPicker {
+            catalog.append(
+                customCatalogItem(
+                    id: UITestFixture.drawingId,
+                    name: "画画",
+                    metric: "minutes",
+                    unit: "分钟",
+                    sortOrder: 70
+                )
+            )
+        }
+        if scenario == UITestLaunchPolicy.pianoSoftDeleted {
+            if let index = catalog.firstIndex(where: { ($0["id"] as? String) == UITestFixture.pianoId }) {
+                catalog[index]["isActive"] = false
+            }
+            records = [
+                recordDict(id: "r-en", type: UITestFixture.englishId, name: "英语", value: 18, unit: "分钟", at: "2026-12-26T18:10:00+08:00", source: "plan", breakthrough: false),
+                recordDict(id: "r-pn", type: UITestFixture.pianoId, name: "钢琴", value: 20, unit: "分钟", at: "2026-12-26T18:20:00+08:00", source: "plan", breakthrough: false),
+                recordDict(id: "r-rp", type: UITestFixture.ropeId, name: "跳绳", value: 128, unit: "个", at: "2026-12-26T18:30:00+08:00", source: "plan", breakthrough: true)
+            ]
+        }
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
@@ -125,7 +147,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             return wrap(createdTypeJSON(body: request.body))
         }
         if path.contains("/activity-types") {
-            return wrap(activityTypesPageJSON)
+            return wrap(activityTypesPageJSON(includeInactive: request.query["includeInactive"] == "true"))
         }
         if path.contains("/check-ins") && !path.contains("/check-ins/") {
             return wrap(checkInMonthJSON)
@@ -221,7 +243,8 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             || scenario == UITestLaunchPolicy.homeEdit
             || scenario == UITestLaunchPolicy.homeLatestNote
             || scenario == UITestLaunchPolicy.growthV1
-            || scenario == UITestLaunchPolicy.homeComplete {
+            || scenario == UITestLaunchPolicy.homeComplete
+            || scenario == UITestLaunchPolicy.pianoSoftDeleted {
             let englishStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.englishId }) ? "completed" : "pending"
             let readingStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.readingId }) ? "completed" : "pending"
             let completed = [englishStatus, readingStatus, "completed", "completed"].filter { $0 == "completed" }.count
@@ -394,9 +417,9 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         return #"{"sourceWeekStart":"2026-12-21","skippedInactiveCount":0,"days":[\#(days)]}"#
     }
 
-    private var activityTypesPageJSON: String {
+    private func activityTypesPageJSON(includeInactive: Bool) -> String {
         lock.lock()
-        let items = catalog.filter { ($0["isActive"] as? Bool) != false }.sorted {
+        let items = catalog.filter { includeInactive || ($0["isActive"] as? Bool) != false }.sorted {
             (($0["sortOrder"] as? Int) ?? 0) < (($1["sortOrder"] as? Int) ?? 0)
         }.map(typeJSON).joined(separator: ",")
         lock.unlock()
@@ -486,6 +509,25 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         ]
     }
 
+    private static func customCatalogItem(id: String, name: String, metric: String, unit: String, sortOrder: Int) -> [String: Any] {
+        [
+            "id": id,
+            "code": "custom",
+            "name": name,
+            "category": "custom",
+            "iconKey": "paint",
+            "metricType": metric,
+            "unit": unit,
+            "pbEnabled": true,
+            "softLimit": 120,
+            "hardLimit": 1440,
+            "isPreset": false,
+            "isActive": true,
+            "sortOrder": sortOrder,
+            "version": 1
+        ]
+    }
+
     private static func catalogItem(id: String, code: String, name: String, metric: String, unit: String, sortOrder: Int) -> [String: Any] {
         [
             "id": id,
@@ -561,6 +603,14 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
               {"activityTypeId":"\(UITestFixture.jugglingId)","name":"颠球","unit":"个","bestValue":12,"achievedAt":"2026-12-26T18:10:00+08:00","recordId":"pb-jg","recentEvents":[]},
               {"activityTypeId":"\(UITestFixture.pianoId)","name":"钢琴","unit":"分钟","bestValue":20,"achievedAt":"2026-12-26T18:20:00+08:00","recordId":"pb-pn","recentEvents":[]},
               {"activityTypeId":"\(UITestFixture.danceId)","name":"舞蹈","unit":"分钟","bestValue":50,"achievedAt":"2026-12-26T19:00:00+08:00","recordId":"pb-dn","recentEvents":[]}
+            ],"nextCursor":null}
+            """
+        }
+        if scenario == UITestLaunchPolicy.pianoSoftDeleted {
+            return """
+            {"items":[
+              {"activityTypeId":"\(UITestFixture.pianoId)","name":"钢琴","unit":"分钟","bestValue":20,"achievedAt":"2026-12-26T18:20:00+08:00","recordId":"pb-pn","recentEvents":[]},
+              {"activityTypeId":"\(UITestFixture.ropeId)","name":"跳绳","unit":"个","bestValue":128,"achievedAt":"2026-12-26T18:30:00+08:00","recordId":"pb-rp","recentEvents":[]}
             ],"nextCursor":null}
             """
         }

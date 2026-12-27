@@ -65,8 +65,10 @@ public enum Endpoints {
         )
     }
 
-    public static func activityTypes() -> Endpoint<PageDTO<ActivityTypeDTO>> {
-        Endpoint(method: HTTPMethod.get, path: "/activity-types")
+    public static func activityTypes(includeInactive: Bool = false) -> Endpoint<PageDTO<ActivityTypeDTO>> {
+        var query: [String: String] = [:]
+        if includeInactive { query["includeInactive"] = "true" }
+        return Endpoint(method: HTTPMethod.get, path: "/activity-types", query: query)
     }
 
     public static func createActivityType(_ body: CreateActivityTypeRequest) throws -> Endpoint<ActivityTypeDTO> {

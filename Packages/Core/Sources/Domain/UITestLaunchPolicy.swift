@@ -17,6 +17,8 @@ public enum UITestLaunchPolicy {
     public static let homeComplete = "home-complete"
     public static let activityManage = "activity-manage"
     public static let activityManageConflict = "activity-manage-conflict"
+    public static let customActivityPicker = "custom-activity-picker"
+    public static let pianoSoftDeleted = "piano-soft-deleted"
 
     public static func scenario(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
         let raw = environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

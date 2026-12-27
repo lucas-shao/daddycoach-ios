@@ -631,6 +631,12 @@ public struct HomeView: View {
 
     private func recordedGroupRow(_ group: HomeActivityGroup, planItem: HomePlanItemDTO?, showDivider: Bool) -> some View {
         let type = catalogType(group.activityTypeId)
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: group.records.first?.unit,
+            payloadMetricType: group.records.first?.metricType,
+            catalogUnit: type?.unit,
+            catalogMetricType: type?.metricType
+        )
         let expanded = session.expandedHomeActivityIds.contains(group.activityTypeId)
         return VStack(spacing: 0) {
             HStack(spacing: 15) {
@@ -638,7 +644,7 @@ public struct HomeView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(group.name)
                         .font(.system(size: 22, weight: .semibold))
-                    Text(HomeV6Policy.scoreCaption(group: group, unit: type?.unit, metricType: type?.metricType))
+                    Text(HomeV6Policy.scoreCaption(group: group, unit: display.unit, metricType: display.metricType))
                         .font(.system(size: 21, weight: .semibold).monospacedDigit())
                         .foregroundStyle(DesignTokens.ColorToken.ink)
                     if group.showsBreakthrough {
@@ -673,7 +679,7 @@ public struct HomeView: View {
             }
             if expanded, group.isMerged {
                 ForEach(group.records, id: \.id) { record in
-                    subRecordRow(record, name: group.name, unit: type?.unit, metricType: type?.metricType)
+                    subRecordRow(record, name: group.name, unit: display.unit, metricType: display.metricType)
                 }
             }
         }
@@ -795,7 +801,7 @@ public struct HomeView: View {
     private var catalog: [ActivityTypeDTO] { session.homeCatalog }
 
     private func catalogType(_ id: String) -> ActivityTypeDTO? {
-        catalog.first(where: { $0.id == id || $0.code == id })
+        ActivityTypeIdentity.catalogEntry(matching: id, in: catalog)
     }
 
     private var avatar: some View {
