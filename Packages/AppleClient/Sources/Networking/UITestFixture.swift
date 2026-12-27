@@ -30,7 +30,26 @@ public enum UITestFixture {
         )
         session.isBound = true
         session.nickname = "小树"
+        UserDefaults.standard.removeObject(forKey: "dc.activityTypeCatalog")
+        if scenario == UITestLaunchPolicy.pianoSoftDeleted {
+            seedPreviousActiveCatalogIncludingPiano()
+        }
         return session
+    }
+
+    /// 模拟重启前本地仍缓存着启用中的「钢琴」，用来覆盖真实后端省略停用项后的复活回归。
+    private static func seedPreviousActiveCatalogIncludingPiano() {
+        let types = [
+            ActivityTypeDTO(id: pianoId, code: "piano", name: "钢琴", category: "interest", iconKey: "piano", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1, sortOrder: 10),
+            ActivityTypeDTO(id: ropeId, code: "rope", name: "跳绳", category: "sport", iconKey: "rope", metricType: "count", unit: "个", pbEnabled: true, softLimit: 1000, hardLimit: 99999, isPreset: true, isActive: true, version: 1, sortOrder: 20),
+            ActivityTypeDTO(id: danceId, code: "dance", name: "舞蹈", category: "interest", iconKey: "dance", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1, sortOrder: 30),
+            ActivityTypeDTO(id: englishId, code: "english_daily", name: "英语", category: "interest", iconKey: "english_daily", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1, sortOrder: 40),
+            ActivityTypeDTO(id: readingId, code: "reading", name: "阅读", category: "interest", iconKey: "reading", metricType: "minutes", unit: "分钟", pbEnabled: true, softLimit: 120, hardLimit: 1440, isPreset: true, isActive: true, version: 1, sortOrder: 50),
+            ActivityTypeDTO(id: jugglingId, code: "juggling", name: "颠球", category: "sport", iconKey: "soccer", metricType: "count", unit: "个", pbEnabled: true, softLimit: 500, hardLimit: 99999, isPreset: true, isActive: true, version: 1, sortOrder: 60)
+        ]
+        if let data = try? JSONEncoder().encode(types) {
+            UserDefaults.standard.set(data, forKey: "dc.activityTypeCatalog")
+        }
     }
 }
 
@@ -147,7 +166,8 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             return wrap(createdTypeJSON(body: request.body))
         }
         if path.contains("/activity-types") {
-            return wrap(activityTypesPageJSON(includeInactive: request.query["includeInactive"] == "true"))
+            // 真实后端忽略 includeInactive，只返回启用项。
+            return wrap(activityTypesPageJSON())
         }
         if path.contains("/check-ins") && !path.contains("/check-ins/") {
             return wrap(checkInMonthJSON)
@@ -317,11 +337,12 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
                 if isActiveType(UITestFixture.readingId) {
                     dayItems.append(weeklyItemJSON(id: "w-rd", activityTypeId: UITestFixture.readingId, order: 2, code: "reading", name: catalogName(UITestFixture.readingId).name))
                 }
-                items = dayItems.joined(separator: ",")
+                if weekStart == "2026-12-28" {
+                    dayItems.append(pianoWeeklyItemJSON(id: "w-pn-next-mon", order: dayItems.count + 1))
+                }
+                items = dayItems.filter { !$0.isEmpty }.joined(separator: ",")
             } else if index == 2 {
-                items = isActiveType(UITestFixture.pianoId)
-                    ? weeklyItemJSON(id: "w-pn", activityTypeId: UITestFixture.pianoId, order: 1, code: "piano", name: catalogName(UITestFixture.pianoId).name)
-                    : ""
+                items = pianoWeeklyItemJSON(id: "w-pn", order: 1)
             } else {
                 items = ""
             }
@@ -331,9 +352,26 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         return #"{"weekStart":"\#(weekStart)","weekEnd":"\#(end)","status":"active","version":\#(version),"editable":true,"days":[\#(days)]}"#
     }
 
-    private func weeklyItemJSON(id: String, activityTypeId: String, order: Int, code: String? = nil, name: String? = nil) -> String {
+    private func weeklyItemJSON(id: String, activityTypeId: String, order: Int, code: String? = nil, name: String? = nil, status: String = "pending") -> String {
         let resolved = catalogName(activityTypeId)
-        return #"{"id":"\#(id)","activityTypeId":"\#(activityTypeId)","code":"\#(code ?? resolved.code)","name":"\#(name ?? resolved.name)","requirementType":"MANDATORY","displayOrder":\#(order),"status":"pending","locked":false}"#
+        return #"{"id":"\#(id)","activityTypeId":"\#(activityTypeId)","code":"\#(code ?? resolved.code)","name":"\#(name ?? resolved.name)","requirementType":"MANDATORY","displayOrder":\#(order),"status":"\#(status)","locked":false}"#
+    }
+
+    private func pianoWeeklyItemJSON(id: String, order: Int) -> String {
+        if isActiveType(UITestFixture.pianoId) {
+            return weeklyItemJSON(id: id, activityTypeId: UITestFixture.pianoId, order: order, code: "piano", name: catalogName(UITestFixture.pianoId).name)
+        }
+        if catalogHasType(UITestFixture.pianoId) {
+            return weeklyItemJSON(
+                id: id,
+                activityTypeId: UITestFixture.pianoId,
+                order: order,
+                code: "piano",
+                name: catalogName(UITestFixture.pianoId).name,
+                status: "removed"
+            )
+        }
+        return ""
     }
 
     private func catalogName(_ id: String) -> (code: String, name: String) {
@@ -417,9 +455,9 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         return #"{"sourceWeekStart":"2026-12-21","skippedInactiveCount":0,"days":[\#(days)]}"#
     }
 
-    private func activityTypesPageJSON(includeInactive: Bool) -> String {
+    private func activityTypesPageJSON() -> String {
         lock.lock()
-        let items = catalog.filter { includeInactive || ($0["isActive"] as? Bool) != false }.sorted {
+        let items = catalog.filter { ($0["isActive"] as? Bool) != false }.sorted {
             (($0["sortOrder"] as? Int) ?? 0) < (($1["sortOrder"] as? Int) ?? 0)
         }.map(typeJSON).joined(separator: ",")
         lock.unlock()
@@ -436,6 +474,13 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         let active = catalog.first(where: { ($0["id"] as? String) == id }).flatMap { $0["isActive"] as? Bool } ?? true
         lock.unlock()
         return active
+    }
+
+    private func catalogHasType(_ id: String) -> Bool {
+        lock.lock()
+        let exists = catalog.contains(where: { ($0["id"] as? String) == id })
+        lock.unlock()
+        return exists
     }
 
     private func patchedTypeJSON(path: String, body: Data?) -> String {

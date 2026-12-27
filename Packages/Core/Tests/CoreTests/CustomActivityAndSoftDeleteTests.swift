@@ -113,16 +113,98 @@ final class CustomActivityAndSoftDeleteTests: XCTestCase {
         let retained = ActivityTypeIdentity.retainingKnownMetadata(fetched: [rope], previous: [piano, rope])
         XCTAssertEqual(retained.first(where: { $0.id == piano.id })?.unit, "分钟")
         XCTAssertEqual(retained.first(where: { $0.id == piano.id })?.metricType, "minutes")
+        XCTAssertEqual(retained.first(where: { $0.id == piano.id })?.isActive, false)
         XCTAssertFalse(ActivityTypePolicy.recordableTypes(retained).contains(where: { $0.id == piano.id }))
     }
 
-    func testActivityTypesEndpointCanRequestInactiveCatalog() {
+    func testRealBackendOmittingSoftDeletedPianoForcesInactiveAndHidesPickers() {
+        var cachedPiano = ActivityTypeDTO(
+            id: "01PIANO0000000000000000001",
+            code: "piano",
+            name: "钢琴",
+            category: "interest",
+            iconKey: "piano",
+            metricType: "minutes",
+            unit: "分钟",
+            pbEnabled: true,
+            softLimit: 120,
+            hardLimit: 1440,
+            isPreset: true,
+            isActive: true,
+            version: 1,
+            sortOrder: 10
+        )
+        cachedPiano.isActive = true
+        let rope = ActivityTypeDTO(
+            id: "01ROPE00000000000000000001",
+            code: "rope",
+            name: "跳绳",
+            category: "sport",
+            iconKey: "rope",
+            metricType: "count",
+            unit: "个",
+            pbEnabled: true,
+            softLimit: 1000,
+            hardLimit: 99999,
+            isPreset: true,
+            isActive: true,
+            version: 1,
+            sortOrder: 20
+        )
+        let drawing = customType(id: "01DRAWING00000000000000001", name: "画画")
+        let calligraphy = customType(id: "01CSTM00000000000000000001", name: "书法")
+
+        // 真实后端 GET /activity-types 只返回启用项，软删除后的「钢琴」不会出现在响应里。
+        let remoteActiveOnly = [rope, drawing, calligraphy]
+        let merged = ActivityTypeIdentity.retainingKnownMetadata(
+            fetched: remoteActiveOnly,
+            previous: [cachedPiano, rope, drawing, calligraphy]
+        )
+        let retainedPiano = merged.first(where: { $0.id == cachedPiano.id })
+        XCTAssertEqual(retainedPiano?.name, "钢琴")
+        XCTAssertEqual(retainedPiano?.unit, "分钟")
+        XCTAssertEqual(retainedPiano?.metricType, "minutes")
+        XCTAssertEqual(retainedPiano?.iconKey, "piano")
+        XCTAssertEqual(retainedPiano?.sortOrder, 10)
+        XCTAssertEqual(retainedPiano?.isActive, false)
+        XCTAssertNotEqual(retainedPiano?.isActive, true)
+
+        XCTAssertFalse(ActivityTypePolicy.catalogForManagement(merged).contains(where: { $0.name == "钢琴" }))
+        XCTAssertFalse(ActivityTypePolicy.recordableTypes(merged).contains(where: { $0.name == "钢琴" }))
+        XCTAssertFalse(ActivityVisibilityPolicy.selectablePlanTypes(merged).contains(where: { $0.name == "钢琴" }))
+        XCTAssertEqual(
+            ActivityTypePolicy.recordableTypes(merged).map(\.name).sorted(),
+            ["书法", "画画", "跳绳"]
+        )
+        XCTAssertTrue(ActivityTypePolicy.recordableTypes(merged).contains(where: { $0.id == calligraphy.id }))
+    }
+
+    func testRemovedWeeklyPlanItemsAreHiddenAfterSoftDelete() throws {
+        let json = """
+        [
+          {"id":"w-en","activityTypeId":"01ENGDDAYY0000000000000001","code":"english_daily","name":"英语","requirementType":"MANDATORY","displayOrder":1,"status":"pending","locked":false},
+          {"id":"w-pn","activityTypeId":"01PIANO0000000000000000001","code":"piano","name":"钢琴","requirementType":"MANDATORY","displayOrder":2,"status":"removed","locked":false}
+        ]
+        """.data(using: .utf8)!
+        let items = try JSONDecoder().decode([WeeklyPlanItemDTO].self, from: json)
+        XCTAssertEqual(items.map(\.status), ["pending", "removed"])
+        XCTAssertEqual(ActivityVisibilityPolicy.visibleWeeklyItems(items).map(\.name), ["英语"])
+        XCTAssertFalse(ActivityVisibilityPolicy.visibleWeeklyItems(items).contains(where: { $0.name == "钢琴" }))
+
+        let day = WeeklyPlanDayDTO(
+            businessDate: BusinessDate(iso: "2026-12-28")!,
+            editable: true,
+            isRestDay: false,
+            items: items
+        )
+        XCTAssertEqual(WeeklyPlanDraftPolicy.draftItems(from: day).map(\.name), ["英语"])
+    }
+
+    func testActivityTypesEndpointDoesNotRequireIncludeInactive() {
         let activeOnly = Endpoints.activityTypes()
         XCTAssertEqual(activeOnly.path, "/activity-types")
         XCTAssertTrue(activeOnly.query.isEmpty)
-
-        let withInactive = Endpoints.activityTypes(includeInactive: true)
-        XCTAssertEqual(withInactive.query["includeInactive"], "true")
+        XCTAssertNil(activeOnly.query["includeInactive"])
     }
 
     func testGrowthCatalogLookupDoesNotCollapseCustomCodes() {
