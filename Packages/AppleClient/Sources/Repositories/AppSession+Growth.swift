@@ -104,6 +104,27 @@ extension AppSession {
     }
 
     public func loadCheckInMonth(_ month: YearMonth) async throws -> CheckInMonthDTO {
+        if let existing = checkInMonthTasks[month.iso] {
+            return try await existing.value
+        }
+        let task = Task { @MainActor in
+            try await self.fetchCheckInMonth(month)
+        }
+        let token = UUID()
+        checkInMonthTasks[month.iso] = task
+        checkInMonthTaskTokens[month.iso] = token
+        defer {
+            if checkInMonthTaskTokens[month.iso] == token {
+                checkInMonthTasks[month.iso] = nil
+                checkInMonthTaskTokens[month.iso] = nil
+            }
+        }
+        let dto = try await task.value
+        cachedCheckInMonths[month.iso] = dto
+        return dto
+    }
+
+    private func fetchCheckInMonth(_ month: YearMonth) async throws -> CheckInMonthDTO {
         let delivery = try await authorizedClient().send(Endpoints.checkIns(month: month), idempotencyKey: nil)
         guard case .finished(let dto) = delivery else {
             throw APIError.decoding("check-in month missing")
@@ -112,29 +133,78 @@ extension AppSession {
     }
 
     public func loadCheckInDetail(date: BusinessDate) async throws -> CheckInDetailDTO {
+        if let existing = checkInDetailTasks[date.iso] {
+            return try await existing.value
+        }
+        let generation = (checkInDetailGenerations[date.iso] ?? 0) + 1
+        checkInDetailGenerations[date.iso] = generation
+        let task = Task { @MainActor in
+            try await self.fetchCheckInDetail(date: date)
+        }
+        let token = UUID()
+        checkInDetailTasks[date.iso] = task
+        checkInDetailTaskTokens[date.iso] = token
+        defer {
+            if checkInDetailTaskTokens[date.iso] == token {
+                checkInDetailTasks[date.iso] = nil
+                checkInDetailTaskTokens[date.iso] = nil
+            }
+        }
+        let detail = try await task.value
+        if checkInDetailGenerations[date.iso] == generation {
+            cachedCheckInDetails[date.iso] = detail
+        }
+        return detail
+    }
+
+    public func prefetchAdjacentCheckInDetails(around date: BusinessDate) {
+        for adjacent in ClientPerformancePolicy.adjacentBusinessDates(around: date) {
+            if cachedCheckInDetails[adjacent.iso] != nil || checkInDetailTasks[adjacent.iso] != nil {
+                continue
+            }
+            Task { @MainActor in
+                _ = try? await self.loadCheckInDetail(date: adjacent)
+            }
+        }
+    }
+
+    private func fetchCheckInDetail(date: BusinessDate) async throws -> CheckInDetailDTO {
         let delivery = try await authorizedClient().send(Endpoints.checkIn(date: date), idempotencyKey: nil)
         guard case .finished(let detail) = delivery else {
             throw APIError.decoding("check-in detail missing")
         }
         var sanitized = sanitizedCheckInDetail(detail)
         let catalog = activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog
-        let dayRecords = (try? await loadActivityRecords(activityTypeId: nil, from: date.iso, to: date.iso)) ?? []
-        sanitized.activities = GrowthDailyDetailPolicy.enrichActivities(
-            sanitized.activities,
-            records: dayRecords,
-            catalog: catalog
-        )
-        if sanitized.dadNote == nil {
+        if ClientPerformancePolicy.shouldBackfillDayActivities(sanitized.activities) {
+            let dayRecords = (try? await loadActivityRecords(activityTypeId: nil, from: date.iso, to: date.iso)) ?? []
+            sanitized.activities = GrowthDailyDetailPolicy.enrichActivities(
+                sanitized.activities,
+                records: dayRecords,
+                catalog: catalog
+            )
+        } else {
+            sanitized.activities = GrowthDailyDetailPolicy.enrichActivities(
+                sanitized.activities,
+                records: [],
+                catalog: catalog
+            )
+        }
+        if ClientPerformancePolicy.shouldFetchDadNoteFallback(dadNote: sanitized.dadNote) {
             if let noteDelivery = try? await authorizedClient().send(Endpoints.dadNote(date: date), idempotencyKey: nil),
                case .finished(let envelope) = noteDelivery,
                let note = envelope.note {
                 sanitized.dadNote = note
             }
         }
-        if sanitized.incompleteReasons.isEmpty {
+        if let reasons = sanitized.incompleteReasons {
+            sanitized.incompleteReasons = reasons.map(\.sanitizedForDisplay)
+        } else if let home, home.businessDate == date {
+            sanitized.incompleteReasons = home.incompleteReasons.map(\.sanitizedForDisplay)
+        }
+        if ClientPerformancePolicy.shouldFetchHomeForDayDetail(incompleteReasons: detail.incompleteReasons) {
             if let homeDelivery = try? await authorizedClient().send(Endpoints.home(date: date), idempotencyKey: nil),
-               case .finished(let home) = homeDelivery {
-                sanitized.incompleteReasons = home.incompleteReasons.map(\.sanitizedForDisplay)
+               case .finished(let fetchedHome) = homeDelivery {
+                sanitized.incompleteReasons = fetchedHome.incompleteReasons.map(\.sanitizedForDisplay)
             }
         }
         return sanitized
@@ -180,9 +250,11 @@ extension AppSession {
             )
             if case .finished(let response) = delivery {
                 persistActivityRecordMutation(response.record)
+                applyRecordMetricsFromSave(response)
                 await invalidateBreakthroughCache(activityTypeId: response.record.activityTypeId)
                 await refreshHome()
                 await refreshBreakthroughEvents(activityTypeId: response.record.activityTypeId)
+                await refreshPersonalBestsQuietly()
                 return (nil, nil)
             }
             return (ActivityRecordMutationErrorPolicy.genericFailure, nil)
@@ -207,8 +279,10 @@ extension AppSession {
                 if let typeId {
                     await invalidateBreakthroughCache(activityTypeId: typeId)
                     await refreshBreakthroughEvents(activityTypeId: typeId)
+                    cachedRecordMetrics.removeValue(forKey: typeId)
                 }
                 await refreshHome()
+                await refreshPersonalBestsQuietly()
                 return nil
             }
             return ActivityRecordMutationErrorPolicy.genericFailure
@@ -218,6 +292,30 @@ extension AppSession {
     }
 
     public func loadPersonalBests() async throws -> [PersonalBestItemDTO] {
+        if let existing = personalBestsTask {
+            return try await existing.value
+        }
+        let task = Task { @MainActor in
+            try await self.fetchPersonalBests()
+        }
+        personalBestsTask = task
+        defer { personalBestsTask = nil }
+        let items = try await task.value
+        cachedPersonalBests = items
+        return items
+    }
+
+    public func prefetchPersonalBests() async {
+        if cachedPersonalBests != nil {
+            Task { @MainActor in
+                _ = try? await self.loadPersonalBests()
+            }
+            return
+        }
+        _ = try? await loadPersonalBests()
+    }
+
+    private func fetchPersonalBests() async throws -> [PersonalBestItemDTO] {
         let delivery = try await authorizedClient().send(Endpoints.personalBests(), idempotencyKey: nil)
         guard case .finished(let page) = delivery else {
             throw APIError.decoding("personal bests missing")

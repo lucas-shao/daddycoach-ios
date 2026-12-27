@@ -134,6 +134,7 @@ extension AppSession {
             )
             if case .finished(let response) = delivery {
                 persistActivityRecordMutation(response.record)
+                applyRecordMetricsFromSave(response)
                 await invalidateBreakthroughCache(activityTypeId: record.activityTypeId)
                 dismissHomeRecordEdit()
                 celebration = nil
@@ -180,6 +181,7 @@ extension AppSession {
             )
             if case .finished = delivery {
                 persistActivityRecordDeletion(id: record.id, businessDate: record.businessDate)
+                cachedRecordMetrics.removeValue(forKey: record.activityTypeId)
                 await invalidateBreakthroughCache(activityTypeId: record.activityTypeId)
                 dismissHomeRecordEdit()
                 celebration = nil

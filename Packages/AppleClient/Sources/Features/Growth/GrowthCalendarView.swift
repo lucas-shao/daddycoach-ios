@@ -20,9 +20,16 @@ public struct GrowthCalendarView: View {
         let today = session.home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
         let focused = initialDateISO.flatMap(BusinessDate.init(iso:))
             ?? session.growthFocusDateISO.flatMap(BusinessDate.init(iso:))
+            ?? session.growthCalendarSelectedDate
             ?? today
-        _visibleMonth = State(initialValue: YearMonth(year: focused.year, month: focused.month))
+        let month = session.growthCalendarVisibleMonth
+            ?? YearMonth(year: focused.year, month: focused.month)
+        _visibleMonth = State(initialValue: month)
         _selectedDate = State(initialValue: focused)
+        _monthPayload = State(initialValue: session.cachedCheckInMonths[month.iso])
+        _selectedDetail = State(initialValue: session.cachedCheckInDetails[focused.iso])
+        _isLoadingMonth = State(initialValue: session.cachedCheckInMonths[month.iso] == nil)
+        _isLoadingDetail = State(initialValue: session.cachedCheckInDetails[focused.iso] == nil)
     }
 
     public var body: some View {
@@ -49,6 +56,14 @@ public struct GrowthCalendarView: View {
         .task(id: selectedDate.iso) { await reloadDetail() }
         .onAppear {
             session.growthFocusDateISO = nil
+            session.growthCalendarVisibleMonth = visibleMonth
+            session.growthCalendarSelectedDate = selectedDate
+        }
+        .onChange(of: visibleMonth) { _, month in
+            session.growthCalendarVisibleMonth = month
+        }
+        .onChange(of: selectedDate) { _, date in
+            session.growthCalendarSelectedDate = date
         }
     }
 
@@ -544,7 +559,7 @@ public struct GrowthCalendarView: View {
 
     @ViewBuilder
     private var incompleteSection: some View {
-        if let reason = GrowthDailyDetailPolicy.activeIncompleteReason(selectedDetail?.incompleteReasons ?? []) {
+        if let reason = GrowthDailyDetailPolicy.activeIncompleteReason(selectedDetail?.resolvedIncompleteReasons ?? []) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "text.bubble")
                     .foregroundStyle(DesignTokens.ColorToken.reasonIcon)
@@ -673,38 +688,69 @@ public struct GrowthCalendarView: View {
         let next = GrowthCalendarPolicy.addingMonths(delta, to: visibleMonth)
         visibleMonth = next
         selectedDate = GrowthCalendarPolicy.selectedDate(afterShowing: next, today: today, previous: selectedDate)
-        monthPayload = nil
-        selectedDetail = nil
+        monthPayload = session.cachedCheckInMonths[next.iso]
+        selectedDetail = session.cachedCheckInDetails[selectedDate.iso]
         monthError = nil
         detailError = nil
+        isLoadingMonth = monthPayload == nil
+        isLoadingDetail = selectedDetail == nil
+        session.growthCalendarVisibleMonth = visibleMonth
+        session.growthCalendarSelectedDate = selectedDate
     }
 
     private func reloadMonth() async {
-        isLoadingMonth = true
+        let requested = visibleMonth
+        if let cached = session.cachedCheckInMonths[requested.iso] {
+            monthPayload = cached
+            isLoadingMonth = false
+        } else {
+            isLoadingMonth = true
+        }
         monthError = nil
         do {
-            monthPayload = try await session.loadCheckInMonth(visibleMonth)
+            let payload = try await session.loadCheckInMonth(requested)
+            guard visibleMonth == requested else { return }
+            monthPayload = payload
         } catch {
-            monthError = PairingErrorPolicy.isTransportFailure(error)
-                ? "现在连不上，日历还在，请检查网络后再试"
-                : "这个月的打卡日历暂时读不出来，请稍后再试"
+            guard visibleMonth == requested else { return }
+            if monthPayload == nil {
+                monthError = PairingErrorPolicy.isTransportFailure(error)
+                    ? "现在连不上，日历还在，请检查网络后再试"
+                    : "这个月的打卡日历暂时读不出来，请稍后再试"
+            }
         }
-        isLoadingMonth = false
+        if visibleMonth == requested {
+            isLoadingMonth = false
+        }
     }
 
     private func reloadDetail() async {
-        isLoadingDetail = true
+        let requested = selectedDate
+        if let cached = session.cachedCheckInDetails[requested.iso] {
+            selectedDetail = cached
+            isLoadingDetail = false
+        } else {
+            isLoadingDetail = selectedDetail?.businessDate != requested
+        }
         detailError = nil
         do {
-            await session.refreshActivityTypes()
-            selectedDetail = try await session.loadCheckInDetail(date: selectedDate)
+            await session.ensureActivityTypesAvailable()
+            let detail = try await session.loadCheckInDetail(date: requested)
+            guard selectedDate == requested else { return }
+            selectedDetail = detail
+            session.prefetchAdjacentCheckInDetails(around: requested)
         } catch {
-            selectedDetail = nil
-            detailError = PairingErrorPolicy.isTransportFailure(error)
-                ? "现在连不上，这一天的记录还在，请检查网络后再试"
-                : "这一天的详情暂时读不出来，请稍后再试"
+            guard selectedDate == requested else { return }
+            if selectedDetail?.businessDate != requested {
+                selectedDetail = nil
+                detailError = PairingErrorPolicy.isTransportFailure(error)
+                    ? "现在连不上，这一天的记录还在，请检查网络后再试"
+                    : "这一天的详情暂时读不出来，请稍后再试"
+            }
         }
-        isLoadingDetail = false
+        if selectedDate == requested {
+            isLoadingDetail = false
+        }
     }
 
     private func dayNumberColor(_ model: GrowthCalendarDayModel) -> Color {

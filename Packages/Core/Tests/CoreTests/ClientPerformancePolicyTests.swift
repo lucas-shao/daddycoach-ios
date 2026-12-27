@@ -1,5 +1,6 @@
 import Algorithms
 import Domain
+import Wire
 import XCTest
 
 final class ClientPerformancePolicyTests: XCTestCase {
@@ -106,6 +107,98 @@ final class ClientPerformancePolicyTests: XCTestCase {
                 localISO: "2026-12-27"
             ),
             "2026-12-26"
+        )
+    }
+
+    func testActivityTypeRefreshAwaitsOnlyWhenCatalogEmpty() {
+        XCTAssertTrue(ClientPerformancePolicy.shouldAwaitActivityTypeRefresh(catalogIsEmpty: true))
+        XCTAssertFalse(ClientPerformancePolicy.shouldAwaitActivityTypeRefresh(catalogIsEmpty: false))
+    }
+
+    func testDayDetailBackfillSkippedWhenActivitiesAlreadyEnriched() {
+        XCTAssertFalse(ClientPerformancePolicy.shouldBackfillDayActivities([]))
+        let enriched = CheckInActivityDTO(
+            id: "r1",
+            activityTypeId: "rope",
+            value: 20,
+            unit: "个",
+            completedAt: "2026-12-26T18:00:00+08:00",
+            businessDate: BusinessDate(iso: "2026-12-26"),
+            source: "extra",
+            planItemId: nil,
+            metricType: "count"
+        )
+        XCTAssertTrue(ClientPerformancePolicy.dayDetailActivitiesAreEnriched([enriched]))
+        XCTAssertFalse(ClientPerformancePolicy.shouldBackfillDayActivities([enriched]))
+
+        let legacy = CheckInActivityDTO(
+            id: "r2",
+            activityTypeId: "rope",
+            value: 20,
+            unit: "个",
+            completedAt: "2026-12-26T18:00:00+08:00"
+        )
+        XCTAssertTrue(ClientPerformancePolicy.shouldBackfillDayActivities([legacy]))
+    }
+
+    func testDayDetailNeverFetchesDadNoteOrHomeFallbacks() {
+        XCTAssertFalse(ClientPerformancePolicy.shouldFetchDadNoteFallback(dadNote: nil))
+        XCTAssertFalse(ClientPerformancePolicy.shouldFetchHomeForDayDetail(incompleteReasons: nil))
+        XCTAssertFalse(ClientPerformancePolicy.shouldFetchHomeForDayDetail(incompleteReasons: []))
+        XCTAssertTrue(ClientPerformancePolicy.incompleteReasonsArePresent([]))
+        XCTAssertFalse(ClientPerformancePolicy.incompleteReasonsArePresent(nil))
+    }
+
+    func testRecordPageRefreshesTodayRecordsOnlyWhenEditingMissingLocalRecord() {
+        XCTAssertFalse(
+            ClientPerformancePolicy.shouldRefreshTodayRecordsForRecordPage(
+                isEditing: false,
+                editingRecordMissingLocally: false
+            )
+        )
+        XCTAssertFalse(
+            ClientPerformancePolicy.shouldRefreshTodayRecordsForRecordPage(
+                isEditing: true,
+                editingRecordMissingLocally: false
+            )
+        )
+        XCTAssertTrue(
+            ClientPerformancePolicy.shouldRefreshTodayRecordsForRecordPage(
+                isEditing: true,
+                editingRecordMissingLocally: true
+            )
+        )
+    }
+
+    func testAdjacentDatesAndStaleDayDetailGuard() {
+        let date = BusinessDate(iso: "2026-12-26")!
+        XCTAssertEqual(
+            ClientPerformancePolicy.adjacentBusinessDates(around: date).map(\.iso),
+            ["2026-12-25", "2026-12-27"]
+        )
+        XCTAssertTrue(
+            ClientPerformancePolicy.shouldApplyDayDetailResponse(
+                requestedDateISO: "2026-12-26",
+                selectedDateISO: "2026-12-26",
+                generation: 2,
+                currentGeneration: 2
+            )
+        )
+        XCTAssertFalse(
+            ClientPerformancePolicy.shouldApplyDayDetailResponse(
+                requestedDateISO: "2026-12-25",
+                selectedDateISO: "2026-12-26",
+                generation: 1,
+                currentGeneration: 1
+            )
+        )
+        XCTAssertFalse(
+            ClientPerformancePolicy.shouldApplyDayDetailResponse(
+                requestedDateISO: "2026-12-26",
+                selectedDateISO: "2026-12-26",
+                generation: 1,
+                currentGeneration: 2
+            )
         )
     }
 }

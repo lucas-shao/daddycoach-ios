@@ -185,7 +185,7 @@ public struct RecordActivityView: View {
                                     planItemId: planItemId,
                                     metricType: type?.metricType ?? "minutes"
                                 )
-                                await reloadMetrics()
+                                applyCachedMetrics()
                             }
                         }
                     }
@@ -198,8 +198,7 @@ public struct RecordActivityView: View {
         .navigationTitle("记一下")
         .accessibilityIdentifier(isEditing ? "record.edit.page" : "record.page")
         .task(id: editingRecordId ?? activityTypeId) {
-            await session.refreshActivityTypes()
-            await session.refreshTodayActivityRecords()
+            await session.prepareRecordActivityLoad(isEditing: isEditing, editingRecordId: editingRecordId)
             prefillIfNeeded()
             await reloadMetrics()
         }
@@ -358,17 +357,34 @@ public struct RecordActivityView: View {
         }
     }
 
-    private func reloadMetrics() async {
-        metricsLoading = true
+    private func applyCachedMetrics() {
+        guard let snapshot = session.cachedOrDerivedRecordMetrics(activityTypeId: resolvedTypeId) else { return }
+        lastCaption = snapshot.lastCaption
+        bestCaption = snapshot.bestCaption
+        metricsLoading = false
         metricsError = nil
-        lastCaption = RecordPresentationPolicy.firstRecordCopy
-        bestCaption = type?.pbEnabled == false ? nil : RecordPresentationPolicy.firstRecordCopy
+    }
+
+    private func reloadMetrics() async {
+        metricsError = nil
+        if let snapshot = session.cachedOrDerivedRecordMetrics(activityTypeId: resolvedTypeId) {
+            lastCaption = snapshot.lastCaption
+            bestCaption = snapshot.bestCaption
+            metricsLoading = false
+        } else {
+            metricsLoading = true
+            lastCaption = RecordPresentationPolicy.firstRecordCopy
+            bestCaption = type?.pbEnabled == false ? nil : RecordPresentationPolicy.firstRecordCopy
+        }
         do {
             let snapshot = try await session.loadRecordMetrics(activityTypeId: resolvedTypeId)
             lastCaption = snapshot.lastCaption
             bestCaption = snapshot.bestCaption
+            metricsError = nil
         } catch {
-            metricsError = "上次记录暂时读不出来，请再试一次"
+            if session.cachedOrDerivedRecordMetrics(activityTypeId: resolvedTypeId) == nil {
+                metricsError = "上次记录暂时读不出来，请再试一次"
+            }
         }
         metricsLoading = false
     }
