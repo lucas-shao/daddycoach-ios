@@ -122,6 +122,7 @@ public struct RecordActivityView: View {
                                     .frame(height: 40)
                                     .background(DesignTokens.ColorToken.paperSoft)
                                     .clipShape(Capsule())
+                                    .accessibilityIdentifier("record.minutes.\(item)")
                             }
                         }
                     } else if type?.metricType == "count" {
@@ -160,6 +161,7 @@ public struct RecordActivityView: View {
                         Image(systemName: "delete.left")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
+                    .accessibilityLabel("删除一位")
                     .accessibilityIdentifier("record.key.delete")
                     if isEditing {
                         if outlierToken != nil {

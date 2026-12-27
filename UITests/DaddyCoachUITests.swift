@@ -111,17 +111,15 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["record.edit.page"].waitForExistence(timeout: 4) || app.staticTexts["改一下这次记下的成绩"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["25"].waitForExistence(timeout: 3) || app.staticTexts["record.value"].waitForExistence(timeout: 1))
         XCTAssertFalse(app.staticTexts["修改今日记录 · 钢琴"].exists)
-        XCTAssertTrue(app.buttons["record.key.delete"].waitForExistence(timeout: 3) || app.buttons["delete.left"].exists)
-        if app.buttons["record.key.delete"].exists {
-            app.buttons["record.key.delete"].tap()
-            app.buttons["record.key.delete"].tap()
-        }
-        app.buttons["record.key.3"].tap()
-        app.buttons["record.key.0"].tap()
+        let thirty = app.buttons["record.minutes.30"].exists ? app.buttons["record.minutes.30"] : app.buttons["30 分钟"]
+        XCTAssertTrue(thirty.waitForExistence(timeout: 3))
+        thirty.tap()
+        XCTAssertTrue(app.staticTexts["30"].waitForExistence(timeout: 3) || app.staticTexts["record.value"].exists)
         XCTAssertTrue(app.buttons["保存修改"].exists || app.buttons["record.edit.save"].exists)
         (app.buttons["record.edit.save"].exists ? app.buttons["record.edit.save"] : app.buttons["保存修改"]).tap()
         XCTAssertTrue(app.staticTexts["已改好啦"].waitForExistence(timeout: 4) || app.staticTexts["30 分钟"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["30 分钟"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["home.edit.钢琴"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.staticTexts["今日 2 次"].exists)
         XCTAssertFalse(app.staticTexts["生成打卡图"].exists)
         XCTAssertFalse(app.staticTexts["修改今日记录 · 钢琴"].exists)
