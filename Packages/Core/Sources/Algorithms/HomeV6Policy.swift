@@ -217,6 +217,10 @@ public enum HomeV6Policy {
         innerWidth < 420 ? 28 : 32
     }
 
+    public static func weekPersistUsesSideBySide(innerWidth: Double) -> Bool {
+        innerWidth >= 400
+    }
+
     public static func showsAllCompletePrompt(planned: Int, completed: Int) -> Bool {
         planned > 0 && completed == planned
     }

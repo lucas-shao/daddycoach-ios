@@ -281,7 +281,11 @@ final class DaddyCoachUITests: XCTestCase {
     func testHomeWeekdayLabelsStayVisibleAndExtraPickerHidesTodayRecords() {
         let app = launchFixture("home-v6")
         XCTAssertTrue(app.staticTexts["本周坚持"].waitForExistence(timeout: 6))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(1)
         assertWeekdayLabelsVisible(app)
+        let shot = XCUIScreen.main.screenshot()
+        try? shot.pngRepresentation.write(to: URL(fileURLWithPath: "/opt/cursor/artifacts/home-weekly-streak-fixed.png"))
 
         let extra = app.buttons["home.extraPractice"]
         XCTAssertTrue(extra.waitForExistence(timeout: 4) || app.buttons["额外加练，记录计划外的活动"].waitForExistence(timeout: 2))
