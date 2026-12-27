@@ -407,8 +407,19 @@ extension AppSession {
                 bootstrap = dto
                 self.nickname = dto.child.nickname
                 familyStore.saveNickname(dto.child.nickname)
-                dadAvatarMediaId = dto.dadAvatar?.mediaId
-                await loadDadAvatarImage()
+                let previousMediaId = dadAvatarMediaId
+                let nextMediaId = FamilyAssetPolicy.avatarMediaId(dto.dadAvatar)
+                persistDadAvatarMediaId(nextMediaId)
+                dadAvatarMediaId = nextMediaId
+                persistBusinessDate(dto.serverBusinessDate)
+                if ClientPerformancePolicy.shouldReplaceAvatar(
+                    previousMediaId: previousMediaId,
+                    nextMediaId: nextMediaId,
+                    hasImage: dadAvatarImage != nil
+                ) {
+                    await loadDadAvatarImage()
+                }
+                scheduleCelebrationPhotoPrefetch()
                 await refreshHome()
             }
         } catch {

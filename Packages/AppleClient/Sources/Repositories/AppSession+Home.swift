@@ -48,19 +48,19 @@ extension AppSession {
     }
 
     public func refreshWeekCheckIns() async {
-        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
-        let start = BusinessCalendar.weekStart(containing: today)
-        let end = BusinessCalendar.addingDays(6, to: start)
-        var collected: [CheckInMonthDayDTO] = []
-        let months = Set([
-            YearMonth(year: start.year, month: start.month),
-            YearMonth(year: end.year, month: end.month),
-            YearMonth(year: today.year, month: today.month)
-        ])
-        for month in months {
-            if let dto = try? await loadCheckInMonth(month) {
-                collected.append(contentsOf: dto.days)
+        let today = currentBusinessDate()
+        let months = ClientPerformancePolicy.weekCheckInMonths(today: today)
+        let collected = await withTaskGroup(of: [CheckInMonthDayDTO].self) { group in
+            for month in months {
+                group.addTask { @MainActor in
+                    (try? await self.loadCheckInMonth(month))?.days ?? []
+                }
             }
+            var days: [CheckInMonthDayDTO] = []
+            for await monthDays in group {
+                days.append(contentsOf: monthDays)
+            }
+            return days
         }
         weekCheckInDays = collected
     }

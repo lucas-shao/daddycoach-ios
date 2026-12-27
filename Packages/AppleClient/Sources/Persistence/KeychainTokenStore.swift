@@ -64,6 +64,8 @@ public final class InMemoryTokenStore: DeviceTokenStore, @unchecked Sendable {
 
 public final class UserDefaultsFamilyStore: FamilyConfigStore, @unchecked Sendable {
     private let nicknameKey = "dc.family.nickname"
+    private let avatarKey = "dc.family.dadAvatarMediaId"
+    private let businessDateKey = "dc.family.lastBusinessDate"
     public init() {}
     public func loadNickname() -> String? {
         UserDefaults.standard.string(forKey: nicknameKey)
@@ -71,4 +73,41 @@ public final class UserDefaultsFamilyStore: FamilyConfigStore, @unchecked Sendab
     public func saveNickname(_ nickname: String) {
         UserDefaults.standard.set(nickname, forKey: nicknameKey)
     }
+    public func loadDadAvatarMediaId() -> String? {
+        UserDefaults.standard.string(forKey: avatarKey)
+    }
+    public func saveDadAvatarMediaId(_ mediaId: String?) {
+        if let mediaId, !mediaId.isEmpty {
+            UserDefaults.standard.set(mediaId, forKey: avatarKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: avatarKey)
+        }
+    }
+    public func loadLastBusinessDateISO() -> String? {
+        UserDefaults.standard.string(forKey: businessDateKey)
+    }
+    public func saveLastBusinessDateISO(_ iso: String?) {
+        if let iso, !iso.isEmpty {
+            UserDefaults.standard.set(iso, forKey: businessDateKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: businessDateKey)
+        }
+    }
+}
+
+public final class MemoryFamilyStore: FamilyConfigStore, @unchecked Sendable {
+    private var nickname: String?
+    private var avatarMediaId: String?
+    private var businessDateISO: String?
+    public init(nickname: String? = nil, avatarMediaId: String? = nil, businessDateISO: String? = nil) {
+        self.nickname = nickname
+        self.avatarMediaId = avatarMediaId
+        self.businessDateISO = businessDateISO
+    }
+    public func loadNickname() -> String? { nickname }
+    public func saveNickname(_ nickname: String) { self.nickname = nickname }
+    public func loadDadAvatarMediaId() -> String? { avatarMediaId }
+    public func saveDadAvatarMediaId(_ mediaId: String?) { avatarMediaId = mediaId }
+    public func loadLastBusinessDateISO() -> String? { businessDateISO }
+    public func saveLastBusinessDateISO(_ iso: String?) { businessDateISO = iso }
 }

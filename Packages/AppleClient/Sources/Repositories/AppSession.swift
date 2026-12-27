@@ -65,6 +65,12 @@ public final class AppSession {
     var lastCelebrationPhotoId: String?
     var lastVoiceClipIdByScene: [String: String] = [:]
     var dadImageCache: [String: UIImage] = [:]
+    var imageLoadTasks: [String: Task<UIImage?, Never>] = [:]
+    var imageDownloadHandler: ((String) async throws -> Data)?
+    var refreshHomeRunning = false
+    var refreshHomeNeedsRerun = false
+    var refreshHomeWaiters: [CheckedContinuation<Void, Never>] = []
+    var celebrationPrefetchTask: Task<Void, Never>?
     public var pendingOutboxCount = 0
     public var pendingOutboxRows: [PendingOutboxRow] = []
     public var conflictBanner: String?
@@ -126,7 +132,7 @@ public final class AppSession {
     public let tokenStore: DeviceTokenStore
     public let familyStore: FamilyConfigStore
     public let autoPlayStore: UserDefaultsAutoPlayStore
-    public let files = MediaFileStore()
+    public let files: MediaFileStore
     public let audio = AudioCoordinator()
     public let speech = SystemSpeechLeader()
     public let recognizer = SystemOnDeviceRecognizer()
@@ -157,12 +163,14 @@ public final class AppSession {
         familyStore: FamilyConfigStore = UserDefaultsFamilyStore(),
         autoPlayStore: UserDefaultsAutoPlayStore = UserDefaultsAutoPlayStore(),
         transport: HTTPTransport = URLSessionTransport(),
-        container: ModelContainer? = nil
+        container: ModelContainer? = nil,
+        files: MediaFileStore = MediaFileStore()
     ) {
         self.tokenStore = tokenStore
         self.familyStore = familyStore
         self.autoPlayStore = autoPlayStore
         self.transport = transport
+        self.files = files
         if let container {
             self.snapshotStore = SwiftDataSnapshotStore(container: container)
             self.outboxStore = BridgedOutboxStore(container: container)
@@ -177,7 +185,15 @@ public final class AppSession {
         restoreCachedActivityRecords()
         restoreCachedBreakthroughEvents()
         restoreBinding()
+        restorePersistedDadAvatar()
         rebuildClients()
+        if container != nil {
+            loadCachedHome()
+            restoreTodayRecordsFromCache()
+        }
+        if isBound {
+            Task { await loadDadAvatarImage() }
+        }
         notifications.onDeepLink = { [weak self] intent in
             Task { @MainActor in
                 self?.handleDeepLink(intent)
@@ -227,6 +243,20 @@ public final class AppSession {
         restoreTodayRecordsFromCache()
         hydratePendingRecordsFromOutbox()
         refreshPendingOutbox()
+        restorePersistedDadAvatar()
+        if isBound {
+            Task { await loadDadAvatarImage() }
+        }
+    }
+
+    public func prepareColdStartPresentation() {
+        restorePersistedDadAvatar()
+        loadCachedHome()
+        restoreTodayRecordsFromCache()
+        hydratePendingRecordsFromOutbox()
+        if isBound {
+            Task { await loadDadAvatarImage() }
+        }
     }
 
     public func restoreBinding() {
@@ -268,10 +298,11 @@ public final class AppSession {
             currentBinding = binding
             isBound = true
             rebuildClients()
-            await refreshBootstrap()
-            await refreshActivityTypes()
-            await migrateAndDrainOutbox()
-            await refreshHome()
+            restorePersistedDadAvatar()
+            async let bootstrap: Void = refreshBootstrap()
+            async let home: Void = refreshHome()
+            _ = await (bootstrap, home)
+            Task { await migrateAndDrainOutbox() }
         } catch {
             pairingError = PairingErrorPolicy.userMessage(for: error)
         }
@@ -284,8 +315,19 @@ public final class AppSession {
                 bootstrap = dto
                 nickname = dto.child.nickname
                 familyStore.saveNickname(dto.child.nickname)
-                dadAvatarMediaId = dto.dadAvatar?.mediaId
-                await loadDadAvatarImage()
+                persistBusinessDate(dto.serverBusinessDate)
+                let previousMediaId = dadAvatarMediaId
+                let nextMediaId = FamilyAssetPolicy.avatarMediaId(dto.dadAvatar)
+                persistDadAvatarMediaId(nextMediaId)
+                dadAvatarMediaId = nextMediaId
+                if ClientPerformancePolicy.shouldReplaceAvatar(
+                    previousMediaId: previousMediaId,
+                    nextMediaId: nextMediaId,
+                    hasImage: dadAvatarImage != nil
+                ) {
+                    await loadDadAvatarImage()
+                }
+                scheduleCelebrationPhotoPrefetch()
             }
         } catch APIError.deviceRevoked {
             await revokeLocal()
@@ -295,23 +337,56 @@ public final class AppSession {
     }
 
     public func refreshHome() async {
+        await refreshHome(forceRerun: false)
+    }
+
+    func refreshHome(forceRerun: Bool) async {
+        if refreshHomeRunning {
+            if forceRerun {
+                refreshHomeNeedsRerun = true
+            }
+            await withCheckedContinuation { continuation in
+                refreshHomeWaiters.append(continuation)
+            }
+            return
+        }
+        refreshHomeRunning = true
+        repeat {
+            refreshHomeNeedsRerun = false
+            await performRefreshHome()
+        } while refreshHomeNeedsRerun
+        refreshHomeRunning = false
+        let waiters = refreshHomeWaiters
+        refreshHomeWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
+
+    private func performRefreshHome() async {
         loadCachedHome()
+        restoreTodayRecordsFromCache()
+        let dateBeforeFetch = currentBusinessDate()
         do {
-            let delivery = try await authorizedClient().send(Endpoints.home(date: nil), idempotencyKey: nil)
+            async let homeDelivery = authorizedClient().send(Endpoints.home(date: nil), idempotencyKey: nil)
+            async let types: Void = refreshActivityTypes()
+            async let records: Void = refreshTodayActivityRecords()
+            async let week: Void = refreshWeekCheckIns()
+            let delivery = try await homeDelivery
+            _ = await (types, records, week)
             if case .finished(let dto) = delivery {
                 home = sanitizedHome(dto)
                 persistHome(home ?? dto)
+                persistBusinessDate(dto.businessDate)
                 if banner == ProductCopy.stalePlanSnapshot {
                     banner = nil
                 }
                 persistIncompleteReasons(dto.incompleteReasons)
                 applyIncompleteReasonEcho(from: home ?? dto)
+                if dto.businessDate != dateBeforeFetch {
+                    await refreshTodayActivityRecords()
+                    await refreshWeekCheckIns()
+                }
             }
-            await refreshActivityTypes()
-            await refreshTodayActivityRecords()
-            await refreshWeekCheckIns()
-            await migrateAndDrainOutbox()
-            await maybeAutoPlayDailyGreeting()
+            scheduleHomeBackgroundWork(playGreeting: true)
         } catch APIError.deviceRevoked {
             await revokeLocal()
         } catch {
@@ -320,8 +395,44 @@ public final class AppSession {
             if home == nil {
                 banner = ProductCopy.waitingSync
             } else {
+                scheduleHomeBackgroundWork(playGreeting: true)
+            }
+        }
+    }
+
+    func scheduleHomeBackgroundWork(playGreeting: Bool) {
+        Task { @MainActor in
+            await migrateAndDrainOutbox()
+        }
+        if playGreeting {
+            Task { @MainActor in
                 await maybeAutoPlayDailyGreeting()
             }
+        }
+    }
+
+    func currentBusinessDate() -> BusinessDate {
+        let iso = ClientPerformancePolicy.resolvedBusinessDateISO(
+            homeISO: home?.businessDate.iso,
+            bootstrapISO: bootstrap?.serverBusinessDate.iso,
+            persistedISO: familyStore.loadLastBusinessDateISO(),
+            localISO: BusinessCalendar.businessDate(from: Date()).iso
+        )
+        return BusinessDate(iso: iso) ?? BusinessCalendar.businessDate(from: Date())
+    }
+
+    func persistBusinessDate(_ date: BusinessDate) {
+        familyStore.saveLastBusinessDateISO(date.iso)
+    }
+
+    func persistDadAvatarMediaId(_ mediaId: String?) {
+        familyStore.saveDadAvatarMediaId(ClientPerformancePolicy.persistedAvatarMediaId(mediaId))
+    }
+
+    func restorePersistedDadAvatar() {
+        guard isBound else { return }
+        if dadAvatarMediaId == nil {
+            dadAvatarMediaId = ClientPerformancePolicy.persistedAvatarMediaId(familyStore.loadDadAvatarMediaId())
         }
     }
 
@@ -1097,8 +1208,8 @@ public final class AppSession {
         try? snapshotStore?.saveHomeJSON(data, date: dto.businessDate)
     }
 
-    private func loadCachedHome() {
-        let date = bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+    func loadCachedHome() {
+        let date = currentBusinessDate()
         guard home == nil, let data = try? snapshotStore?.loadHomeJSON(date: date) else { return }
         home = try? JSONDecoder().decode(HomeDTO.self, from: data)
         if let dto = home {
@@ -1106,6 +1217,7 @@ public final class AppSession {
                 banner = ProductCopy.stalePlanSnapshot
             }
             home = sanitizedHome(dto)
+            persistBusinessDate(dto.businessDate)
             persistIncompleteReasons(dto.incompleteReasons)
             applyIncompleteReasonEcho(from: home ?? dto)
         }
@@ -1325,7 +1437,7 @@ public final class AppSession {
     }
 
     public func refreshTodayActivityRecords() async {
-        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        let today = currentBusinessDate()
         restoreTodayRecordsFromCache()
         hydratePendingRecordsFromOutbox()
         do {
@@ -1376,7 +1488,7 @@ public final class AppSession {
     }
 
     func restoreTodayRecordsFromCache() {
-        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        let today = currentBusinessDate()
         let cached = cachedActivityRecordsByDate[today.iso] ?? []
         todayActivityRecords = ActivityRecordCachePolicy.mergedDailyRecords(
             cached: cached,
@@ -1396,7 +1508,7 @@ public final class AppSession {
     }
 
     func hydratePendingRecordsFromOutbox() {
-        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        let today = currentBusinessDate()
         let pending = ActivityRecordCachePolicy.pendingRecords(
             from: (try? outboxStore.loadAll()) ?? [],
             catalog: currentActivityCatalog(),
@@ -1509,9 +1621,10 @@ public final class AppSession {
         lastActivityHint = nil
         celebration = response
         celebrationVoiceMediaId = response.celebration?.voiceClip?.mediaId
-        celebrationPhotoImage = nil
+        retainCelebrationPhotoFromCache()
         todayActivityRecords = RecordPresentationPolicy.upserting(todayActivityRecords, record: response.record)
         persistActivityRecordMutation(response.record)
+        applyLocalHomeAfterRecord(response)
         if let event = response.breakthroughEvent,
            let snapshot = ShareCardPolicy.breakthroughSnapshot(
             from: event,
@@ -1521,14 +1634,7 @@ public final class AppSession {
            ) {
             rememberBreakthrough(snapshot)
         }
-        await refreshHome()
-        await refreshTodayActivityRecords()
         refreshPlanCompletePrompt()
-        if let plan = weeklyPlan {
-            let today = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
-            let nextWeekStart = BusinessCalendar.addingDays(7, to: BusinessCalendar.weekStart(containing: today))
-            await refreshWeeklyPlan(nextWeek: plan.weekStart == nextWeekStart)
-        }
         let name = response.record.name
             ?? activityTypes.first(where: { $0.id == response.record.activityTypeId })?.name
             ?? "这项"
@@ -1537,13 +1643,11 @@ public final class AppSession {
         } else if response.celebration?.alsoCheckedIn == true {
             overlay = .checkInCelebration
         } else {
-            await showRecordToast(
-                RecordPresentationPolicy.successToast(
-                    name: name,
-                    value: response.record.value,
-                    unit: response.record.unit,
-                    metricType: metricType
-                )
+            recordToast = RecordPresentationPolicy.successToast(
+                name: name,
+                value: response.record.value,
+                unit: response.record.unit,
+                metricType: metricType
             )
             if let origin = pendingRecordOrigin,
                RecordNavigationPolicy.shouldPopAfterRecord(
@@ -1554,6 +1658,62 @@ public final class AppSession {
                 path.removeLast()
             }
             pendingRecordOrigin = nil
+        }
+        schedulePostRecordReconciliation()
+        if overlay == nil, let toast = recordToast {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if self.recordToast == toast {
+                    self.recordToast = nil
+                }
+            }
+        }
+    }
+
+    func applyLocalHomeAfterRecord(_ response: ActivityRecordResponse) {
+        guard var dto = home else { return }
+        if let checkIn = response.checkIn {
+            dto.checkIn.status = checkIn.status
+            dto.checkIn.plannedCount = checkIn.plannedCount ?? dto.checkIn.plannedCount
+            dto.checkIn.completedCount = checkIn.completedCount ?? dto.checkIn.completedCount
+            dto.checkIn.checkedInAt = checkIn.checkedInAt ?? dto.checkIn.checkedInAt
+            dto.checkIn.streakDays = checkIn.streakDays ?? dto.checkIn.streakDays
+            dto.checkIn.version = checkIn.version ?? dto.checkIn.version
+        }
+        func mark(_ items: [HomePlanItemDTO]) -> [HomePlanItemDTO] {
+            items.map { item in
+                var next = item
+                if let affected = response.affectedTasks?.first(where: { $0.planItemId == item.planItemId }) {
+                    next.status = affected.status
+                } else if item.activityTypeId == response.record.activityTypeId {
+                    next.status = PlanItemStatus.completed.rawValue
+                }
+                return next
+            }
+        }
+        if let items = dto.plan.items {
+            dto.plan.items = mark(items)
+        }
+        dto.plan.mandatory = mark(dto.plan.mandatory)
+        dto.plan.optional = mark(dto.plan.optional)
+        home = sanitizedHome(dto)
+        persistHome(home ?? dto)
+    }
+
+    func schedulePostRecordReconciliation() {
+        let plan = weeklyPlan
+        Task { @MainActor in
+            async let homeRefresh: Void = refreshHome(forceRerun: true)
+            async let records: Void = refreshTodayActivityRecords()
+            if let plan {
+                let today = currentBusinessDate()
+                let nextWeekStart = BusinessCalendar.addingDays(7, to: BusinessCalendar.weekStart(containing: today))
+                async let weekly: Void = refreshWeeklyPlan(nextWeek: plan.weekStart == nextWeekStart)
+                _ = await (homeRefresh, records, weekly)
+            } else {
+                _ = await (homeRefresh, records)
+            }
+            refreshPlanCompletePrompt()
         }
     }
 
@@ -1700,6 +1860,12 @@ public final class AppSession {
         dadAvatarImage = nil
         celebrationPhotoImage = nil
         dadImageCache.removeAll()
+        imageLoadTasks.values.forEach { $0.cancel() }
+        imageLoadTasks.removeAll()
+        persistDadAvatarMediaId(nil)
+        familyStore.saveLastBusinessDateISO(nil)
+        celebrationPrefetchTask?.cancel()
+        celebrationPrefetchTask = nil
         path.removeAll()
         overlay = nil
         await playbackService.clear()

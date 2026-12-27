@@ -125,6 +125,8 @@ required_files=(
   Packages/Core/Sources/Algorithms/GrowthCalendarPolicy.swift
   Packages/Core/Sources/Algorithms/DadNoteTextPolicy.swift
   Packages/Core/Sources/Algorithms/FamilyAssetPolicy.swift
+  Packages/Core/Sources/Algorithms/ClientPerformancePolicy.swift
+  Packages/Core/Tests/CoreTests/ClientPerformancePolicyTests.swift
   Packages/Core/Sources/Algorithms/PlaybackFormatPolicy.swift
   Packages/Core/Sources/Algorithms/AutoPlayPolicy.swift
   Packages/Core/Tests/CoreTests/PairingErrorPolicyTests.swift

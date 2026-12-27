@@ -35,12 +35,11 @@ public struct RootView: View {
             ShareCardFonts.registerIfPresent()
             if session.isBound {
                 session.sanitizeNavigationForFeatureFlags()
-                await session.refreshBootstrap()
-                await session.loadDadAvatarImage()
-                await session.refreshHome()
-                await session.refreshTodayActivityRecords()
+                session.prepareColdStartPresentation()
+                async let bootstrap: Void = session.refreshBootstrap()
+                async let home: Void = session.refreshHome()
+                _ = await (bootstrap, home)
                 session.refreshPlanCompletePrompt()
-                await session.migrateAndDrainOutbox()
                 if UITestLaunchPolicy.scenario() == UITestLaunchPolicy.settingsMute {
                     session.navigate(.settings)
                 }

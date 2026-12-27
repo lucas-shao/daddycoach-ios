@@ -24,16 +24,22 @@ public enum UITestFixture {
                 deviceId: "device-ui"
             )
         )
+        let familyStore = UserDefaultsFamilyStore()
+        familyStore.saveDadAvatarMediaId(nil)
+        familyStore.saveLastBusinessDateISO(today.iso)
+        UserDefaults.standard.removeObject(forKey: "dc.activityTypeCatalog")
+        UserDefaults.standard.removeObject(forKey: "dc.activityRecordsByDate")
+        UserDefaults.standard.removeObject(forKey: "dc.shareCardBreakthroughs")
+        if scenario == UITestLaunchPolicy.pianoSoftDeleted {
+            seedPreviousActiveCatalogIncludingPiano()
+        }
         let session = AppSession(
             tokenStore: store,
+            familyStore: familyStore,
             transport: UITestTransport(scenario: scenario)
         )
         session.isBound = true
         session.nickname = "小树"
-        UserDefaults.standard.removeObject(forKey: "dc.activityTypeCatalog")
-        if scenario == UITestLaunchPolicy.pianoSoftDeleted {
-            seedPreviousActiveCatalogIncludingPiano()
-        }
         return session
     }
 
@@ -64,6 +70,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
     private var reasonActive = false
     private var catalog: [[String: Any]] = []
     private var customSeq = 1
+    private var delayHomeRefresh = false
     private let lock = NSLock()
 
     init(scenario: String) {
@@ -133,6 +140,16 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
            request.path.contains("/activity-records") {
             try await Task.sleep(nanoseconds: 3_000_000_000)
         }
+        if scenario == UITestLaunchPolicy.recordSubmitFastFeedback,
+           request.method == "GET",
+           request.path.contains("/home") {
+            lock.lock()
+            let shouldDelay = delayHomeRefresh
+            lock.unlock()
+            if shouldDelay {
+                try await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
         if scenario == UITestLaunchPolicy.weeklyPlanSaveFailure,
            request.method == "PUT",
            request.path.contains("/weekly-plans/") {
@@ -190,6 +207,11 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             return wrap(weeklyPlanJSON(weekStart: weekStart(from: path), version: weeklyVersion, requestBody: nil))
         }
         if path.contains("/activity-records") && request.method == "POST" {
+            if scenario == UITestLaunchPolicy.recordSubmitFastFeedback {
+                lock.lock()
+                delayHomeRefresh = true
+                lock.unlock()
+            }
             return wrap(createdRecordJSON(body: request.body))
         }
         if path.contains("/activity-records/") && request.method == "PATCH" {
