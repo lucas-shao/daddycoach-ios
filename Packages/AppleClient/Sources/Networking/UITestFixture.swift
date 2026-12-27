@@ -42,10 +42,13 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
     private var reasonTranscript: String?
     private var reasonTag: String?
     private var reasonActive = false
+    private var catalog: [[String: Any]] = []
+    private var customSeq = 1
     private let lock = NSLock()
 
     init(scenario: String) {
         self.scenario = scenario
+        catalog = Self.defaultCatalog()
         if scenario == UITestLaunchPolicy.homeV6
             || scenario == UITestLaunchPolicy.homeEdit
             || scenario == UITestLaunchPolicy.homeLatestNote
@@ -93,6 +96,14 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
            request.path.contains("/weekly-plans/") {
             return json(status: 500, body: #"{"code":"INTERNAL","message":"fail","requestId":"ui"}"#)
         }
+        if request.path.contains("/activity-types/"),
+           request.method == "PATCH",
+           scenario == UITestLaunchPolicy.activityManageConflict {
+            return json(
+                status: 409,
+                body: #"{"code":"STATE_CONFLICT","message":"已有记录的项目不能修改记录方式或单位","data":null,"requestId":"ui"}"#
+            )
+        }
         return json(status: 200, body: envelope(for: request))
     }
 
@@ -104,8 +115,17 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         if path.contains("/home") {
             return wrap(homeJSON(for: request))
         }
+        if path.contains("/activity-types/") && request.method == "PATCH" {
+            return wrap(patchedTypeJSON(path: path, body: request.body))
+        }
+        if path.contains("/activity-types/") && request.method == "DELETE" {
+            return wrap(deletedTypeJSON(path: path, version: request.query["version"]))
+        }
+        if path.contains("/activity-types") && request.method == "POST" {
+            return wrap(createdTypeJSON(body: request.body))
+        }
         if path.contains("/activity-types") {
-            return wrap(#"{"items":[\#(typeJSON(id: UITestFixture.pianoId, code: "piano", name: "钢琴", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.englishId, code: "english_daily", name: "英语", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.readingId, code: "reading", name: "阅读", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.ropeId, code: "rope", name: "跳绳", metric: "count", unit: "个")),\#(typeJSON(id: UITestFixture.danceId, code: "dance", name: "舞蹈", metric: "minutes", unit: "分钟")),\#(typeJSON(id: UITestFixture.jugglingId, code: "juggling", name: "颠球", metric: "count", unit: "个"))],"nextCursor":null}"#)
+            return wrap(activityTypesPageJSON)
         }
         if path.contains("/check-ins") && !path.contains("/check-ins/") {
             return wrap(checkInMonthJSON)
@@ -208,7 +228,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             let latest = latestDadTextNoteJSON
             let checkInStatus = completed == 4 ? "completed" : "partial"
             return """
-            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"savedAt":"2026-12-25T21:10:00+08:00","version":1},"latestDadTextNote":\(latest),"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"\(englishStatus)","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"\(readingStatus)","explained":false,"completedLater":false},{"planItemId":"p-pn","activityTypeId":"\(UITestFixture.pianoId)","code":"piano","name":"钢琴","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rp","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"\(checkInStatus)","plannedCount":4,"completedCount":\(completed),"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
+            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"六出飞花入户时，坐看青竹变琼枝。","quoteAuthor":"唐·高骈《对雪》","funnyTwist":"六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成晶莹的玉枝，冬天的雪景真像童话一样美。","source":"FALLBACK_BANK"},"dadNote":{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"savedAt":"2026-12-25T21:10:00+08:00","version":1},"latestDadTextNote":\(latest),"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"\(englishStatus)","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"\(readingStatus)","explained":false,"completedLater":false},{"planItemId":"p-pn","activityTypeId":"\(UITestFixture.pianoId)","code":"piano","name":"钢琴","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rp","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"\(checkInStatus)","plannedCount":4,"completedCount":\(completed),"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
             """
         }
         if scenario == UITestLaunchPolicy.homeNoLatestNote || scenario == UITestLaunchPolicy.growthVoiceOnlyNote {
@@ -267,12 +287,18 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
                     weeklyItemJSON(id: "saved-\(date.iso)-\(order)", activityTypeId: item.activityTypeId, order: order + 1)
                 }.joined(separator: ",")
             } else if index == 0 {
-                items = [
-                    weeklyItemJSON(id: "w-en", activityTypeId: UITestFixture.englishId, order: 1, code: "english_daily", name: "英语"),
-                    weeklyItemJSON(id: "w-rd", activityTypeId: UITestFixture.readingId, order: 2, code: "reading", name: "阅读")
-                ].joined(separator: ",")
+                var dayItems: [String] = []
+                if isActiveType(UITestFixture.englishId) {
+                    dayItems.append(weeklyItemJSON(id: "w-en", activityTypeId: UITestFixture.englishId, order: 1, code: "english_daily", name: catalogName(UITestFixture.englishId).name))
+                }
+                if isActiveType(UITestFixture.readingId) {
+                    dayItems.append(weeklyItemJSON(id: "w-rd", activityTypeId: UITestFixture.readingId, order: 2, code: "reading", name: catalogName(UITestFixture.readingId).name))
+                }
+                items = dayItems.joined(separator: ",")
             } else if index == 2 {
-                items = weeklyItemJSON(id: "w-pn", activityTypeId: UITestFixture.pianoId, order: 1, code: "piano", name: "钢琴")
+                items = isActiveType(UITestFixture.pianoId)
+                    ? weeklyItemJSON(id: "w-pn", activityTypeId: UITestFixture.pianoId, order: 1, code: "piano", name: catalogName(UITestFixture.pianoId).name)
+                    : ""
             } else {
                 items = ""
             }
@@ -288,6 +314,12 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
     }
 
     private func catalogName(_ id: String) -> (code: String, name: String) {
+        lock.lock()
+        let match = catalog.first(where: { ($0["id"] as? String) == id })
+        lock.unlock()
+        if let match {
+            return ((match["code"] as? String) ?? "custom", (match["name"] as? String) ?? "项目")
+        }
         switch id {
         case UITestFixture.englishId: return ("english_daily", "英语")
         case UITestFixture.readingId: return ("reading", "阅读")
@@ -362,8 +394,115 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         return #"{"sourceWeekStart":"2026-12-21","skippedInactiveCount":0,"days":[\#(days)]}"#
     }
 
-    private func typeJSON(id: String, code: String, name: String, metric: String, unit: String) -> String {
-        #"{"id":"\#(id)","code":"\#(code)","name":"\#(name)","category":"interest","iconKey":"\#(code)","metricType":"\#(metric)","unit":"\#(unit)","pbEnabled":true,"softLimit":120,"hardLimit":1440,"isPreset":true,"isActive":true,"version":1}"#
+    private var activityTypesPageJSON: String {
+        lock.lock()
+        let items = catalog.filter { ($0["isActive"] as? Bool) != false }.sorted {
+            (($0["sortOrder"] as? Int) ?? 0) < (($1["sortOrder"] as? Int) ?? 0)
+        }.map(typeJSON).joined(separator: ",")
+        lock.unlock()
+        return #"{"items":[\#(items)],"nextCursor":null}"#
+    }
+
+    private func typeJSON(_ item: [String: Any]) -> String {
+        let data = try? JSONSerialization.data(withJSONObject: item)
+        return String(data: data ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
+    }
+
+    private func isActiveType(_ id: String) -> Bool {
+        lock.lock()
+        let active = catalog.first(where: { ($0["id"] as? String) == id }).flatMap { $0["isActive"] as? Bool } ?? true
+        lock.unlock()
+        return active
+    }
+
+    private func patchedTypeJSON(path: String, body: Data?) -> String {
+        let id = path.split(separator: "/").last.map(String.init) ?? ""
+        let payload = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+        lock.lock()
+        if let index = catalog.firstIndex(where: { ($0["id"] as? String) == id }) {
+            if let name = payload["name"] as? String { catalog[index]["name"] = name }
+            if let iconKey = payload["iconKey"] as? String { catalog[index]["iconKey"] = iconKey }
+            if let metric = payload["metricType"] as? String { catalog[index]["metricType"] = metric }
+            if payload["unit"] != nil { catalog[index]["unit"] = payload["unit"] as Any }
+            if let sortOrder = payload["sortOrder"] as? Int { catalog[index]["sortOrder"] = sortOrder }
+            catalog[index]["version"] = ((catalog[index]["version"] as? Int) ?? 1) + 1
+            let item = catalog[index]
+            lock.unlock()
+            return typeJSON(item)
+        }
+        lock.unlock()
+        return "{}"
+    }
+
+    private func deletedTypeJSON(path: String, version: String?) -> String {
+        let id = path.split(separator: "/").last.map(String.init) ?? ""
+        lock.lock()
+        if let index = catalog.firstIndex(where: { ($0["id"] as? String) == id }) {
+            catalog[index]["isActive"] = false
+            catalog[index]["version"] = ((catalog[index]["version"] as? Int) ?? 1) + 1
+            let item = catalog[index]
+            lock.unlock()
+            _ = version
+            return typeJSON(item)
+        }
+        lock.unlock()
+        return "{}"
+    }
+
+    private func createdTypeJSON(body: Data?) -> String {
+        let payload = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+        lock.lock()
+        let id = String(format: "01CSTM%020d", customSeq)
+        customSeq += 1
+        let item: [String: Any] = [
+            "id": id,
+            "code": "custom",
+            "name": payload["name"] as? String ?? "新项目",
+            "category": "custom",
+            "iconKey": payload["iconKey"] as? String ?? "star",
+            "metricType": payload["metricType"] as? String ?? "minutes",
+            "unit": payload["unit"] as? String ?? "分钟",
+            "pbEnabled": true,
+            "softLimit": 120,
+            "hardLimit": 1440,
+            "isPreset": false,
+            "isActive": true,
+            "sortOrder": (catalog.map { ($0["sortOrder"] as? Int) ?? 0 }.max() ?? 0) + 10,
+            "version": 1
+        ]
+        catalog.append(item)
+        lock.unlock()
+        return typeJSON(item)
+    }
+
+    private static func defaultCatalog() -> [[String: Any]] {
+        [
+            catalogItem(id: UITestFixture.pianoId, code: "piano", name: "钢琴", metric: "minutes", unit: "分钟", sortOrder: 10),
+            catalogItem(id: UITestFixture.ropeId, code: "rope", name: "跳绳", metric: "count", unit: "个", sortOrder: 20),
+            catalogItem(id: UITestFixture.danceId, code: "dance", name: "舞蹈", metric: "minutes", unit: "分钟", sortOrder: 30),
+            catalogItem(id: UITestFixture.englishId, code: "english_daily", name: "英语", metric: "minutes", unit: "分钟", sortOrder: 40),
+            catalogItem(id: UITestFixture.readingId, code: "reading", name: "阅读", metric: "minutes", unit: "分钟", sortOrder: 50),
+            catalogItem(id: UITestFixture.jugglingId, code: "juggling", name: "颠球", metric: "count", unit: "个", sortOrder: 60)
+        ]
+    }
+
+    private static func catalogItem(id: String, code: String, name: String, metric: String, unit: String, sortOrder: Int) -> [String: Any] {
+        [
+            "id": id,
+            "code": code,
+            "name": name,
+            "category": "interest",
+            "iconKey": code,
+            "metricType": metric,
+            "unit": unit,
+            "pbEnabled": true,
+            "softLimit": 120,
+            "hardLimit": 1440,
+            "isPreset": true,
+            "isActive": true,
+            "sortOrder": sortOrder,
+            "version": 1
+        ]
     }
 
     private var activityRecordJSON: String {

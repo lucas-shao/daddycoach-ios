@@ -9,9 +9,10 @@ public enum ActivityTypeErrorPolicy {
     public static let reservedName = "数学和英文有专门的学习流程，不能再用这个名字"
     public static let customLimit = "启用的自定义项目最多 12 个，可以先停用一个再添加"
     public static let unitLocked = "这个项目已经有历史记录，不能改记录方式或单位"
-    public static let presetLocked = "预置项目不能删除，可以先不安排"
+    public static let presetLocked = "这个项目暂时不能删除，请稍后再试"
     public static let versionConflict = "项目刚刚更新过，请刷新后再试"
-    public static let futureItemsNeedConfirm = "停用前需要确认移除未来还没完成的安排"
+    public static let futureItemsNeedConfirm = "删除前需要确认移除未来还没完成的安排"
+    public static let stateConflict = "这次没有改成功，请检查后再试"
     public static let validationFailed = "项目信息不完整，请检查名称、图标和记录方式"
 
     public static func userMessage(for error: Error) -> String {
@@ -57,7 +58,11 @@ public enum ActivityTypeErrorPolicy {
         case "VERSION_CONFLICT":
             return chineseMessage(message) ?? versionConflict
         case "STATE_CONFLICT":
-            return chineseMessage(message) ?? futureItemsNeedConfirm
+            if let chinese = chineseMessage(message) { return chinese }
+            if message.contains("记录方式") || message.contains("单位") || message.localizedCaseInsensitiveContains("unit") {
+                return unitLocked
+            }
+            return stateConflict
         case "VALIDATION_FAILED", "BAD_REQUEST":
             return chineseMessage(message) ?? validationFailed
         case "RATE_LIMITED":

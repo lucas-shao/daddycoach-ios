@@ -127,6 +127,7 @@ required_files=(
   Packages/Core/Sources/Algorithms/AutoPlayPolicy.swift
   Packages/Core/Tests/CoreTests/PairingErrorPolicyTests.swift
   Packages/Core/Tests/CoreTests/GrowthAndActivityPagesTests.swift
+  Packages/Core/Tests/CoreTests/UnifiedActivityAndDailyPoemTests.swift
   Packages/Core/Tests/CoreTests/GrowthCalendarPolicyTests.swift
   Packages/Core/Sources/Wire/JobResults.swift
   Packages/Core/Sources/Wire/MultipartForm.swift

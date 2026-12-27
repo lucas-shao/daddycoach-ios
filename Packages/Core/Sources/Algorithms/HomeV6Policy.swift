@@ -63,7 +63,7 @@ public enum HomeV6Policy {
     public static let dadMessageTitle = DadNoteTextPolicy.title
     public static let dadMessageAction = DadNoteTextPolicy.homeAction
     public static let greetingLabel = "爸爸今天想对你说"
-    public static let quoteTitle = "今天的一句话"
+    public static let quoteTitle = "每日一诗"
     public static let weekTitle = "本周坚持"
     public static let weekDayLabels = ["一", "二", "三", "四", "五", "六", "日"]
     public static let showsBottomGenerateTodayCard = false
@@ -83,6 +83,15 @@ public enum HomeV6Policy {
 
     public static func dadMessageText(_ note: DadNoteDTO?) -> String? {
         DadNoteTextPolicy.trimmedContent(note)
+    }
+
+    public static func trimmedQuoteField(_ raw: String?) -> String? {
+        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    public static func showsQuoteAuthor(_ author: String?) -> Bool {
+        trimmedQuoteField(author) != nil
     }
 
     public static func latestDadTextNote(_ home: HomeDTO?) -> DadNoteDTO? {

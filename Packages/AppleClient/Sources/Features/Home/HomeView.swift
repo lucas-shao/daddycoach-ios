@@ -178,21 +178,32 @@ public struct HomeView: View {
             Label(HomeV6Policy.quoteTitle, systemImage: "book")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(DesignTokens.ColorToken.quoteInk)
-            if let quote = session.home?.greeting.quoteText, !quote.isEmpty {
+                .accessibilityIdentifier("home.dailyPoem.title")
+            if let quote = HomeV6Policy.trimmedQuoteField(session.home?.greeting.quoteText) {
                 Text("“\(quote)”")
                     .font(.system(size: 27, weight: .semibold))
                     .foregroundStyle(DesignTokens.ColorToken.ink)
+                    .accessibilityIdentifier("home.dailyPoem.quote")
             }
-            if let tip = session.home?.greeting.funnyTwist, !tip.isEmpty {
+            if let author = HomeV6Policy.trimmedQuoteField(session.home?.greeting.quoteAuthor) {
+                Text(author)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(DesignTokens.ColorToken.quoteInk)
+                    .accessibilityIdentifier("home.dailyPoem.author")
+            }
+            if let tip = HomeV6Policy.trimmedQuoteField(session.home?.greeting.funnyTwist) {
                 Text(tip)
                     .font(.system(size: 18))
                     .foregroundStyle(DesignTokens.ColorToken.secondary)
+                    .accessibilityIdentifier("home.dailyPoem.appreciation")
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DesignTokens.ColorToken.quoteFill)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home.dailyPoem")
     }
 
     @ViewBuilder

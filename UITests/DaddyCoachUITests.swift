@@ -82,6 +82,91 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["今天没来得及完成？写句原因告诉爸爸"].exists)
         XCTAssertTrue(app.staticTexts["不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！"].exists)
         XCTAssertFalse(app.staticTexts["0/0"].exists)
+        assertDailyPoemVisible(app)
+    }
+
+    func testHomeDailyPoemShowsTitleQuoteAuthorAndAppreciation() {
+        let app = launchFixture("home-v6")
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+        assertDailyPoemVisible(app)
+        XCTAssertFalse(app.staticTexts["今天的一句话"].exists)
+    }
+
+    func testUnifiedActivityManageEditsPresetAndDeletesFromPlanAndPicker() {
+        let app = launchFixture("activity-manage")
+        openWeeklyPlan(app)
+        XCTAssertTrue(app.buttons["＋ 我的项目"].waitForExistence(timeout: 6) || app.buttons["+ 我的项目"].waitForExistence(timeout: 2))
+        (app.buttons["＋ 我的项目"].exists ? app.buttons["＋ 我的项目"] : app.buttons["+ 我的项目"]).tap()
+        XCTAssertTrue(app.staticTexts["我的项目"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["管理所有打卡项目"].exists)
+        XCTAssertTrue(app.buttons["新增项目"].exists || app.buttons["activity.manage.create"].exists)
+        XCTAssertFalse(app.staticTexts["自定义项目"].exists)
+        XCTAssertFalse(app.staticTexts["预置项目"].exists)
+        XCTAssertFalse(app.staticTexts["预置"].exists)
+        XCTAssertFalse(app.staticTexts["自定义"].exists)
+        XCTAssertFalse(app.buttons["新增自定义项目"].exists)
+        XCTAssertTrue(app.staticTexts["钢琴"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["按分钟记录"].exists)
+        XCTAssertFalse(app.staticTexts["分钟 · 分钟"].exists)
+        XCTAssertTrue(app.staticTexts["按次数（个）记录"].exists)
+        let editPiano = app.buttons["activity.manage.edit.钢琴"]
+        let deletePiano = app.buttons["activity.manage.delete.钢琴"]
+        XCTAssertTrue(editPiano.waitForExistence(timeout: 4))
+        XCTAssertTrue(deletePiano.exists)
+
+        editPiano.tap()
+        let nameField = app.textFields["activity.manage.name"].exists ? app.textFields["activity.manage.name"] : app.textFields["项目名称，1 到 12 个字"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 4))
+        nameField.tap()
+        nameField.clearAndType("钢琴课")
+        (app.buttons["activity.manage.save"].exists ? app.buttons["activity.manage.save"] : app.buttons["保存"]).tap()
+        XCTAssertTrue(app.staticTexts["钢琴课"].waitForExistence(timeout: 6))
+
+        XCTAssertTrue(app.staticTexts["阅读"].waitForExistence(timeout: 4))
+        let deleteReading = app.buttons["activity.manage.delete.阅读"]
+        XCTAssertTrue(deleteReading.waitForExistence(timeout: 4))
+        deleteReading.tap()
+        XCTAssertTrue(app.staticTexts["删除后将从我的项目、周计划和记一下中隐藏，但不会影响历史打卡记录和个人最佳"].waitForExistence(timeout: 4))
+        (app.buttons["activity.manage.deleteConfirm.confirm"].exists ? app.buttons["activity.manage.deleteConfirm.confirm"] : app.buttons["确认删除"]).tap()
+        XCTAssertTrue(app.staticTexts["已删除。历史打卡记录和个人最佳都还在。"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["阅读"].exists)
+
+        if app.navigationBars.buttons.element(boundBy: 0).waitForExistence(timeout: 3) {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        } else if app.buttons["返回"].waitForExistence(timeout: 2) {
+            app.buttons["返回"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["我的周计划"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["钢琴课"].waitForExistence(timeout: 4) || app.buttons["钢琴"].exists)
+        XCTAssertFalse(app.buttons["阅读"].exists)
+
+        app.buttons["返回"].tap()
+        XCTAssertTrue(app.buttons["home.weeklyPlan"].waitForExistence(timeout: 6) || app.staticTexts["今日打卡"].waitForExistence(timeout: 2))
+        let extra = app.buttons["home.extraPractice"]
+        XCTAssertTrue(extra.waitForExistence(timeout: 4) || app.buttons["额外加练，记录计划外的活动"].waitForExistence(timeout: 2))
+        (extra.exists ? extra : app.buttons["额外加练，记录计划外的活动"]).tap()
+        XCTAssertTrue(app.staticTexts["记一下 · 兴趣与运动"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["钢琴课"].waitForExistence(timeout: 4) || app.staticTexts["钢琴"].exists)
+        XCTAssertFalse(app.staticTexts["阅读"].exists)
+    }
+
+    func testActivityManageShowsFriendlyStateConflictWhenMetricLocked() {
+        let app = launchFixture("activity-manage-conflict")
+        openWeeklyPlan(app)
+        (app.buttons["＋ 我的项目"].exists ? app.buttons["＋ 我的项目"] : app.buttons["+ 我的项目"]).tap()
+        XCTAssertTrue(app.staticTexts["钢琴"].waitForExistence(timeout: 6))
+        let editPiano = app.buttons["activity.manage.edit.钢琴"]
+        XCTAssertTrue(editPiano.waitForExistence(timeout: 4))
+        editPiano.tap()
+        XCTAssertTrue(app.buttons["次数"].waitForExistence(timeout: 4) || app.segmentedControls.buttons["次数"].waitForExistence(timeout: 2))
+        if app.segmentedControls.buttons["次数"].exists {
+            app.segmentedControls.buttons["次数"].tap()
+        } else {
+            app.buttons["次数"].tap()
+        }
+        (app.buttons["activity.manage.save"].exists ? app.buttons["activity.manage.save"] : app.buttons["保存"]).tap()
+        XCTAssertTrue(app.staticTexts["已有记录的项目不能修改记录方式或单位"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["STATE_CONFLICT"].exists)
     }
 
     func testHomeInlineEditOpensSheetForSingleRecordAndExpandsMergedRows() {
@@ -369,6 +454,23 @@ final class DaddyCoachUITests: XCTestCase {
 
         restored.tap()
         XCTAssertTrue(waitForSwitch(restored, value: "0"))
+    }
+
+    private func assertDailyPoemVisible(_ app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["每日一诗"].waitForExistence(timeout: 4) || app.staticTexts["home.dailyPoem.title"].waitForExistence(timeout: 1))
+        XCTAssertTrue(
+            app.staticTexts["“六出飞花入户时，坐看青竹变琼枝。”"].waitForExistence(timeout: 4)
+                || app.staticTexts["home.dailyPoem.quote"].waitForExistence(timeout: 1)
+        )
+        XCTAssertTrue(
+            app.staticTexts["唐·高骈《对雪》"].waitForExistence(timeout: 4)
+                || app.staticTexts["home.dailyPoem.author"].waitForExistence(timeout: 1)
+        )
+        XCTAssertTrue(
+            app.staticTexts["六瓣雪花飘进窗前，坐在屋里看着翠绿的竹子慢慢变成晶莹的玉枝，冬天的雪景真像童话一样美。"].waitForExistence(timeout: 4)
+                || app.staticTexts["home.dailyPoem.appreciation"].waitForExistence(timeout: 1)
+        )
+        XCTAssertFalse(app.staticTexts["今天的一句话"].exists)
     }
 
     private func assertWeekdayLabelsVisible(_ app: XCUIApplication) {

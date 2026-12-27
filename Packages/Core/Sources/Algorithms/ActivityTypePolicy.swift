@@ -84,9 +84,14 @@ public enum ActivityTypePolicy {
 
     public static func unitCaption(metricType: String, unit: String?) -> String {
         if metricType == MetricType.completion.rawValue { return "仅完成" }
+        if metricType == MetricType.minutes.rawValue { return "按分钟记录" }
         let resolved = unit?.isEmpty == false ? unit! : (self.unit(for: metricType, preferred: unit) ?? "")
+        if metricType == MetricType.count.rawValue {
+            if resolved.isEmpty || resolved == "个" { return "按次数（个）记录" }
+            return "按\(resolved)记录"
+        }
         if resolved.isEmpty { return metricLabel(metricType) }
-        return "\(metricLabel(metricType)) · \(resolved)"
+        return "按\(resolved)记录"
     }
 
     public static func pbEnabled(for metricType: String) -> Bool {
@@ -105,47 +110,47 @@ public enum ActivityTypePolicy {
         "启用的自定义项目最多 12 个，可以先停用一个再添加"
     }
 
-    /// 已有历史记录或契约规定后，度量单位不可随意变更。创建后界面不提供改单位入口。
+    /// 已有历史记录后，度量单位不可随意变更。没有历史记录时，所有项目都可以改记录方式或单位。
     public static func canChangeUnit(isPreset: Bool, hasRecords: Bool) -> Bool {
-        !isPreset && !hasRecords
+        _ = isPreset
+        return !hasRecords
     }
 
     public static func unitProtectionMessage(hasRecords: Bool) -> String {
         if hasRecords {
-            return "这个项目已经有历史记录，不能改记录方式或单位。需要的话可以停用后新建一个项目。"
+            return "这个项目已经有历史记录，不能改记录方式或单位。需要的话可以删除后新建一个项目。"
         }
-        return "记录方式和单位在创建后保持不变，避免和以前的成绩对不上。"
+        return "没有历史记录时可以改记录方式和单位。"
     }
 
+    public static let deleteConfirmMessage = "删除后将从我的项目、周计划和记一下中隐藏，但不会影响历史打卡记录和个人最佳"
+
     public static func deactivateConfirmMessage(name: String) -> String {
-        "停用「\(name)」后，未来还没完成的安排会先确认再移除。已经记下的历史成绩和个人最佳都会保留。"
+        "删除「\(name)」后，\(deleteConfirmMessage)"
     }
 
     public static func sortedCatalog(_ types: [ActivityTypeDTO]) -> [ActivityTypeDTO] {
         types.sorted { lhs, rhs in
-            if lhs.isPreset != rhs.isPreset { return lhs.isPreset && !rhs.isPreset }
+            if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
             if lhs.isActive != rhs.isActive { return lhs.isActive && !rhs.isActive }
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
     }
 
     public static func recordableTypes(_ types: [ActivityTypeDTO]) -> [ActivityTypeDTO] {
-        ActivityVisibilityPolicy.selectablePlanTypes(types)
+        sortedCatalog(ActivityVisibilityPolicy.selectablePlanTypes(types))
     }
 
     public static func historyFilterTypes(_ types: [ActivityTypeDTO]) -> [ActivityTypeDTO] {
-        ActivityVisibilityPolicy.visibleTypes(types)
-            .sorted { lhs, rhs in
-                if lhs.isActive != rhs.isActive { return lhs.isActive && !rhs.isActive }
-                if lhs.isPreset != rhs.isPreset { return lhs.isPreset && !rhs.isPreset }
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            }
+        sortedCatalog(ActivityVisibilityPolicy.visibleTypes(types))
     }
 
     public static func catalogForManagement(
         _ types: [ActivityTypeDTO],
         learningEnabled: Bool = FeatureFlags.learningEnabled
     ) -> [ActivityTypeDTO] {
-        sortedCatalog(ActivityVisibilityPolicy.visibleTypes(types, learningEnabled: learningEnabled))
+        sortedCatalog(
+            ActivityVisibilityPolicy.visibleTypes(types, learningEnabled: learningEnabled).filter(\.isActive)
+        )
     }
 }

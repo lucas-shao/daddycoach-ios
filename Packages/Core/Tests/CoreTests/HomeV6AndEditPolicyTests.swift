@@ -296,6 +296,10 @@ final class HomeV6AndEditPolicyTests: XCTestCase {
         textNote.content = "不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！"
         XCTAssertEqual(HomeV6Policy.dadMessageText(textNote), textNote.content)
         XCTAssertFalse(HomeV6Policy.bannedHomeCopy.contains("今日打卡"))
+        XCTAssertEqual(HomeV6Policy.quoteTitle, "每日一诗")
+        XCTAssertTrue(HomeV6Policy.showsQuoteAuthor("唐·高骈《对雪》"))
+        XCTAssertFalse(HomeV6Policy.showsQuoteAuthor("  "))
+        XCTAssertEqual(HomeV6Policy.trimmedQuoteField("六出飞花入户时，坐看青竹变琼枝。"), "六出飞花入户时，坐看青竹变琼枝。")
     }
 
     func testInlineEditPendingOutlierIdempotencyAndPBRules() throws {
