@@ -891,7 +891,8 @@ public struct CheckInDetailDTO: Codable, Sendable {
     public var activities: [CheckInActivityDTO]
     public var challenge: CheckInChallengeDTO?
     public var dadNote: DadNoteDTO?
-    public var incompleteReasons: [HomeIncompleteReasonDTO]
+    /// `nil` means the field was omitted (older servers). `[]` means the server sent an empty list.
+    public var incompleteReasons: [HomeIncompleteReasonDTO]?
     public var mathSummary: JSONValue?
     public var englishSummary: JSONValue?
     public var challengeSummary: JSONValue?
@@ -910,7 +911,7 @@ public struct CheckInDetailDTO: Codable, Sendable {
         challengeSummary: JSONValue? = nil,
         learningSummary: JSONValue? = nil,
         items: [CheckInDetailItemDTO]? = nil,
-        incompleteReasons: [HomeIncompleteReasonDTO] = []
+        incompleteReasons: [HomeIncompleteReasonDTO]? = []
     ) {
         self.businessDate = businessDate
         self.checkIn = checkIn
@@ -931,6 +932,10 @@ public struct CheckInDetailDTO: Codable, Sendable {
         PlanItemListPolicy.resolvedCheckInItems(items: items, mandatory: mandatory, optional: optional)
     }
 
+    public var resolvedIncompleteReasons: [HomeIncompleteReasonDTO] {
+        incompleteReasons ?? []
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         businessDate = try container.decode(BusinessDate.self, forKey: .businessDate)
@@ -941,7 +946,7 @@ public struct CheckInDetailDTO: Codable, Sendable {
         activities = try container.decodeIfPresent([CheckInActivityDTO].self, forKey: .activities) ?? []
         challenge = try container.decodeIfPresent(CheckInChallengeDTO.self, forKey: .challenge)
         dadNote = try container.decodeIfPresent(DadNoteDTO.self, forKey: .dadNote)
-        incompleteReasons = try container.decodeIfPresent([HomeIncompleteReasonDTO].self, forKey: .incompleteReasons) ?? []
+        incompleteReasons = try container.decodeIfPresent([HomeIncompleteReasonDTO].self, forKey: .incompleteReasons)
         mathSummary = try container.decodeIfPresent(JSONValue.self, forKey: .mathSummary)
         englishSummary = try container.decodeIfPresent(JSONValue.self, forKey: .englishSummary)
         challengeSummary = try container.decodeIfPresent(JSONValue.self, forKey: .challengeSummary)
@@ -958,7 +963,7 @@ public struct CheckInDetailDTO: Codable, Sendable {
         try container.encode(activities, forKey: .activities)
         try container.encodeIfPresent(challenge, forKey: .challenge)
         try container.encodeIfPresent(dadNote, forKey: .dadNote)
-        try container.encode(incompleteReasons, forKey: .incompleteReasons)
+        try container.encodeIfPresent(incompleteReasons, forKey: .incompleteReasons)
         try container.encodeIfPresent(mathSummary, forKey: .mathSummary)
         try container.encodeIfPresent(englishSummary, forKey: .englishSummary)
         try container.encodeIfPresent(challengeSummary, forKey: .challengeSummary)

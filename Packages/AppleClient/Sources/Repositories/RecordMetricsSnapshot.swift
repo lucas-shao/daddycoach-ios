@@ -1,6 +1,6 @@
 import Foundation
 
-public struct RecordMetricsSnapshot: Sendable {
+public struct RecordMetricsSnapshot: Sendable, Equatable {
     public var lastCaption: String
     public var bestCaption: String?
 

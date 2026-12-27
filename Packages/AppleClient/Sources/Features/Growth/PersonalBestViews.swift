@@ -9,7 +9,11 @@ public struct PersonalBestView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
 
-    public init(session: AppSession) { self.session = session }
+    public init(session: AppSession) {
+        self.session = session
+        _items = State(initialValue: session.cachedPersonalBests ?? [])
+        _isLoading = State(initialValue: session.cachedPersonalBests == nil)
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -141,15 +145,22 @@ public struct PersonalBestView: View {
     }
 
     private func reload() async {
-        isLoading = true
+        if let cached = session.cachedPersonalBests {
+            items = cached
+            isLoading = false
+        } else {
+            isLoading = true
+        }
         errorMessage = nil
-        await session.refreshActivityTypes()
+        await session.ensureActivityTypesAvailable()
         do {
             items = try await session.loadPersonalBests()
         } catch {
-            errorMessage = PairingErrorPolicy.isTransportFailure(error)
-                ? "现在连不上，个人最佳还在，请检查网络后再试"
-                : "个人最佳暂时读不出来，请稍后再试"
+            if items.isEmpty {
+                errorMessage = PairingErrorPolicy.isTransportFailure(error)
+                    ? "现在连不上，个人最佳还在，请检查网络后再试"
+                    : "个人最佳暂时读不出来，请稍后再试"
+            }
         }
         isLoading = false
     }

@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import Wire
 
 /// 冷启动头像、图片缩略、周打卡月份与庆祝图保留的纯策略。
 public enum ClientPerformancePolicy {
@@ -59,5 +60,66 @@ public enum ClientPerformancePolicy {
         localISO: String
     ) -> String {
         homeISO ?? bootstrapISO ?? persistedISO ?? localISO
+    }
+
+    /// 目录已在内存中时不必挡住页面去串行拉 `/activity-types`。
+    public static func shouldAwaitActivityTypeRefresh(catalogIsEmpty: Bool) -> Bool {
+        catalogIsEmpty
+    }
+
+    /// `dayDetail.activities` 已带上与 `/activity-records` 对齐的字段时，跳过回填请求。
+    public static func dayDetailActivitiesAreEnriched(_ activities: [CheckInActivityDTO]) -> Bool {
+        if activities.isEmpty { return true }
+        return activities.allSatisfy { activity in
+            hasText(activity.source) && activity.businessDate != nil && hasText(activity.metricType)
+        }
+    }
+
+    public static func shouldBackfillDayActivities(_ activities: [CheckInActivityDTO]) -> Bool {
+        !dayDetailActivitiesAreEnriched(activities)
+    }
+
+    /// `dayDetail.dadNote == nil` 表示当天没有留言，不再额外请求 `/dad-notes/{date}`。
+    public static func shouldFetchDadNoteFallback(dadNote: DadNoteDTO?) -> Bool {
+        _ = dadNote
+        return false
+    }
+
+    /// 区分 `incompleteReasons` 缺省与空数组。无论缺省还是已给出，都不为补原因去打 `/home`。
+    public static func shouldFetchHomeForDayDetail(incompleteReasons: [HomeIncompleteReasonDTO]?) -> Bool {
+        _ = incompleteReasons
+        return false
+    }
+
+    public static func incompleteReasonsArePresent(_ incompleteReasons: [HomeIncompleteReasonDTO]?) -> Bool {
+        incompleteReasons != nil
+    }
+
+    public static func shouldRefreshTodayRecordsForRecordPage(
+        isEditing: Bool,
+        editingRecordMissingLocally: Bool
+    ) -> Bool {
+        isEditing && editingRecordMissingLocally
+    }
+
+    public static func adjacentBusinessDates(around date: BusinessDate) -> [BusinessDate] {
+        [
+            BusinessCalendar.addingDays(-1, to: date),
+            BusinessCalendar.addingDays(1, to: date)
+        ]
+    }
+
+    public static func shouldApplyDayDetailResponse(
+        requestedDateISO: String,
+        selectedDateISO: String,
+        generation: Int,
+        currentGeneration: Int
+    ) -> Bool {
+        requestedDateISO == selectedDateISO && generation == currentGeneration
+    }
+
+    private static func hasText(_ value: String?) -> Bool {
+        guard let value else { return false }
+        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }

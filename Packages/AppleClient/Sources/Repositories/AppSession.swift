@@ -28,6 +28,12 @@ public final class AppSession {
     public var path: [AppRoute] = []
     public var growthFocusDateISO: String?
     public var growthPreferredSegment: String = "calendar"
+    public var growthCalendarVisibleMonth: YearMonth?
+    public var growthCalendarSelectedDate: BusinessDate?
+    public var cachedCheckInMonths: [String: CheckInMonthDTO] = [:]
+    public var cachedCheckInDetails: [String: CheckInDetailDTO] = [:]
+    public var cachedPersonalBests: [PersonalBestItemDTO]?
+    public var cachedRecordMetrics: [String: RecordMetricsSnapshot] = [:]
     public var navigationInstanceId = UUID().uuidString
     public var pendingRecordOrigin: RecordNavigationPolicy.Origin?
     public var overlay: OverlayRoute?
@@ -92,6 +98,14 @@ public final class AppSession {
     public var todayActivityRecords: [ActivityRecordDTO] = []
     var cachedActivityRecordsByDate: [String: [ActivityRecordDTO]] = [:]
     var cachedBreakthroughEvents: [ShareCardBreakthroughSnapshot] = []
+    var checkInDetailGenerations: [String: Int] = [:]
+    var checkInDetailTasks: [String: Task<CheckInDetailDTO, Error>] = [:]
+    var checkInDetailTaskTokens: [String: UUID] = [:]
+    var checkInMonthTasks: [String: Task<CheckInMonthDTO, Error>] = [:]
+    var checkInMonthTaskTokens: [String: UUID] = [:]
+    var personalBestsTask: Task<[PersonalBestItemDTO], Error>?
+    var recordMetricsTasks: [String: Task<RecordMetricsSnapshot, Error>] = [:]
+    var activityTypesRefreshTask: Task<Void, Never>?
     public var isSavingActivity = false
     public var recordToast: String?
     public var variantQuestion: MathVariantDTO?
@@ -381,6 +395,7 @@ public final class AppSession {
                 }
                 persistIncompleteReasons(dto.incompleteReasons)
                 applyIncompleteReasonEcho(from: home ?? dto)
+                invalidateGrowthDayCaches(for: dto.businessDate)
                 if dto.businessDate != dateBeforeFetch {
                     await refreshTodayActivityRecords()
                     await refreshWeekCheckIns()
@@ -461,6 +476,20 @@ public final class AppSession {
     public func refreshCachedWeeklyPlans() async {
         await refreshWeeklyPlan(nextWeek: false)
         await refreshWeeklyPlan(nextWeek: true)
+    }
+
+    public func ensureActivityTypesAvailable() async {
+        let catalogIsEmpty = activityTypeCatalog.isEmpty && activityTypes.isEmpty
+        if ClientPerformancePolicy.shouldAwaitActivityTypeRefresh(catalogIsEmpty: catalogIsEmpty) {
+            await refreshActivityTypes()
+            return
+        }
+        if activityTypesRefreshTask == nil {
+            activityTypesRefreshTask = Task { @MainActor in
+                await self.refreshActivityTypes()
+                self.activityTypesRefreshTask = nil
+            }
+        }
     }
 
     public func refreshActivityTypes() async {
@@ -933,6 +962,7 @@ public final class AppSession {
                     hasVoice: voiceMediaId != nil
                 )
                 clearReasonDraft()
+                invalidateGrowthDayCaches(for: date)
                 await refreshHome()
             }
         } catch {
@@ -966,6 +996,7 @@ public final class AppSession {
             explainedReasonContentDeleted = false
             try? incompleteReasonStore.clear()
             clearLocalIncompleteReasonCoverage()
+            invalidateGrowthDayCaches(for: date)
             await refreshHome()
         } catch {
             banner = "撤回没有成功，请稍后再试"
@@ -1474,6 +1505,33 @@ public final class AppSession {
         if record.businessDate == (home?.businessDate ?? record.businessDate) {
             todayActivityRecords = RecordPresentationPolicy.upserting(todayActivityRecords, record: record)
         }
+        invalidateGrowthDayCaches(for: record.businessDate)
+        cachedRecordMetrics.removeValue(forKey: record.activityTypeId)
+    }
+
+    func invalidateGrowthDayCaches(for date: BusinessDate) {
+        cachedCheckInDetails.removeValue(forKey: date.iso)
+        let monthISO = YearMonth(year: date.year, month: date.month).iso
+        cachedCheckInMonths.removeValue(forKey: monthISO)
+        checkInDetailGenerations[date.iso, default: 0] += 1
+        checkInDetailTasks.removeValue(forKey: date.iso)
+        checkInDetailTaskTokens.removeValue(forKey: date.iso)
+        checkInMonthTasks.removeValue(forKey: monthISO)
+        checkInMonthTaskTokens.removeValue(forKey: monthISO)
+    }
+
+    func upsertCachedPersonalBest(_ item: PersonalBestItemDTO) {
+        var items = cachedPersonalBests ?? []
+        if let index = items.firstIndex(where: { $0.activityTypeId == item.activityTypeId }) {
+            items[index] = item
+        } else {
+            items.append(item)
+        }
+        cachedPersonalBests = items
+    }
+
+    func refreshPersonalBestsQuietly() async {
+        _ = try? await loadPersonalBests()
     }
 
     func persistActivityRecordDeletion(id: String, businessDate: BusinessDate?) {
@@ -1485,6 +1543,10 @@ public final class AppSession {
         persistCachedActivityRecords()
         todayActivityRecords.removeAll { $0.id == id }
         localPendingActivityRecords.removeAll { $0.id == id }
+        if let businessDate {
+            invalidateGrowthDayCaches(for: businessDate)
+        }
+        cachedRecordMetrics.removeAll()
     }
 
     func restoreTodayRecordsFromCache() {
@@ -1596,17 +1658,16 @@ public final class AppSession {
         }
     }
 
-    public func loadRecordMetrics(activityTypeId: String) async throws -> RecordMetricsSnapshot {
-        let records = try await loadActivityRecords(activityTypeId: activityTypeId, from: nil, to: nil)
-        let latest = RecordPresentationPolicy.latestRecord(records, activityTypeId: activityTypeId)
+    public func derivedRecordMetrics(activityTypeId: String) -> RecordMetricsSnapshot? {
         let type = ActivityTypeIdentity.catalogEntry(matching: activityTypeId, in: activityTypeCatalog + activityTypes)
-        var best: PersonalBestItemDTO?
-        if type?.pbEnabled != false {
-            let bests = try await loadPersonalBests()
-            best = RecordPresentationPolicy.matchingPersonalBest(bests, activityTypeId: type?.id ?? activityTypeId)
-            if best?.bestValue != nil {
-                _ = try? await loadPersonalBestEvents(activityTypeId: type?.id ?? activityTypeId)
-            }
+        let resolvedId = type?.id ?? activityTypeId
+        let localRecords = localRecordsForMetrics(activityTypeId: resolvedId)
+        let latest = RecordPresentationPolicy.latestRecord(localRecords, activityTypeId: resolvedId)
+        let best = cachedPersonalBests.flatMap {
+            RecordPresentationPolicy.matchingPersonalBest($0, activityTypeId: resolvedId)
+        }
+        if latest == nil && best == nil && cachedRecordMetrics[resolvedId] == nil {
+            return cachedRecordMetrics[activityTypeId]
         }
         return RecordMetricsSnapshot(
             lastCaption: RecordPresentationPolicy.lastRecordCaption(
@@ -1617,6 +1678,97 @@ public final class AppSession {
         )
     }
 
+    public func cachedOrDerivedRecordMetrics(activityTypeId: String) -> RecordMetricsSnapshot? {
+        cachedRecordMetrics[activityTypeId] ?? derivedRecordMetrics(activityTypeId: activityTypeId)
+    }
+
+    public func loadRecordMetrics(activityTypeId: String) async throws -> RecordMetricsSnapshot {
+        if let existing = recordMetricsTasks[activityTypeId] {
+            return try await existing.value
+        }
+        let task = Task { @MainActor in
+            try await self.fetchRecordMetrics(activityTypeId: activityTypeId)
+        }
+        recordMetricsTasks[activityTypeId] = task
+        defer { recordMetricsTasks[activityTypeId] = nil }
+        let snapshot = try await task.value
+        cachedRecordMetrics[activityTypeId] = snapshot
+        return snapshot
+    }
+
+    private func fetchRecordMetrics(activityTypeId: String) async throws -> RecordMetricsSnapshot {
+        let type = ActivityTypeIdentity.catalogEntry(matching: activityTypeId, in: activityTypeCatalog + activityTypes)
+        let resolvedId = type?.id ?? activityTypeId
+        async let recordsTask = loadActivityRecords(activityTypeId: resolvedId, from: nil, to: nil)
+        let records: [ActivityRecordDTO]
+        var best: PersonalBestItemDTO?
+        if type?.pbEnabled != false {
+            async let bestsTask = loadPersonalBests()
+            records = try await recordsTask
+            let bests = try await bestsTask
+            best = RecordPresentationPolicy.matchingPersonalBest(bests, activityTypeId: resolvedId)
+        } else {
+            records = try await recordsTask
+        }
+        let latest = RecordPresentationPolicy.latestRecord(records, activityTypeId: resolvedId)
+        return RecordMetricsSnapshot(
+            lastCaption: RecordPresentationPolicy.lastRecordCaption(
+                record: latest,
+                metricType: latest?.metricType ?? type?.metricType ?? ActivityMetricDisplayPolicy.inferredMetricType(unit: latest?.unit ?? type?.unit)
+            ),
+            bestCaption: RecordPresentationPolicy.personalBestCaption(best: best, pbEnabled: type?.pbEnabled ?? true)
+        )
+    }
+
+    func applyRecordMetricsFromSave(_ response: ActivityRecordResponse) {
+        let type = ActivityTypeIdentity.catalogEntry(
+            matching: response.record.activityTypeId,
+            in: activityTypeCatalog + activityTypes
+        )
+        let typeId = response.record.activityTypeId
+        var bestItem = cachedPersonalBests.flatMap {
+            RecordPresentationPolicy.matchingPersonalBest($0, activityTypeId: typeId)
+        }
+        if let personalBest = response.personalBest {
+            bestItem = PersonalBestItemDTO(
+                activityTypeId: typeId,
+                name: response.record.name ?? type?.name ?? bestItem?.name ?? "",
+                unit: personalBest.unit ?? response.record.unit ?? bestItem?.unit,
+                bestValue: personalBest.bestValue ?? response.record.value,
+                achievedAt: personalBest.achievedAt ?? response.record.completedAt,
+                recordId: personalBest.recordId ?? response.record.id,
+                recentEvents: bestItem?.recentEvents,
+                metricType: response.record.metricType ?? type?.metricType ?? bestItem?.metricType
+            )
+            upsertCachedPersonalBest(bestItem!)
+        }
+        let snapshot = RecordMetricsSnapshot(
+            lastCaption: RecordPresentationPolicy.lastRecordCaption(
+                record: response.record,
+                metricType: response.record.metricType ?? type?.metricType ?? ActivityMetricDisplayPolicy.inferredMetricType(unit: response.record.unit ?? type?.unit)
+            ),
+            bestCaption: RecordPresentationPolicy.personalBestCaption(best: bestItem, pbEnabled: type?.pbEnabled ?? true)
+        )
+        cachedRecordMetrics[typeId] = snapshot
+    }
+
+    func localRecordsForMetrics(activityTypeId: String) -> [ActivityRecordDTO] {
+        var records = todayActivityRecords + localPendingActivityRecords
+        records.append(contentsOf: cachedActivityRecordsByDate.values.flatMap { $0 })
+        return RecordPresentationPolicy.deduplicated(records).filter { $0.activityTypeId == activityTypeId }
+    }
+
+    public func prepareRecordActivityLoad(isEditing: Bool, editingRecordId: String?) async {
+        await ensureActivityTypesAvailable()
+        let missingLocally = editingRecordId.map { homeRecord(id: $0) == nil } ?? false
+        if ClientPerformancePolicy.shouldRefreshTodayRecordsForRecordPage(
+            isEditing: isEditing,
+            editingRecordMissingLocally: missingLocally
+        ) {
+            await refreshTodayActivityRecords()
+        }
+    }
+
     func applySuccessfulRecord(_ response: ActivityRecordResponse, metricType: String) async {
         lastActivityHint = nil
         celebration = response
@@ -1625,6 +1777,9 @@ public final class AppSession {
         todayActivityRecords = RecordPresentationPolicy.upserting(todayActivityRecords, record: response.record)
         persistActivityRecordMutation(response.record)
         applyLocalHomeAfterRecord(response)
+        applyRecordMetricsFromSave(response)
+        invalidateGrowthDayCaches(for: response.record.businessDate)
+        Task { await self.refreshPersonalBestsQuietly() }
         if let event = response.breakthroughEvent,
            let snapshot = ShareCardPolicy.breakthroughSnapshot(
             from: event,
@@ -1866,6 +2021,24 @@ public final class AppSession {
         familyStore.saveLastBusinessDateISO(nil)
         celebrationPrefetchTask?.cancel()
         celebrationPrefetchTask = nil
+        activityTypesRefreshTask?.cancel()
+        activityTypesRefreshTask = nil
+        checkInDetailTasks.values.forEach { $0.cancel() }
+        checkInDetailTasks.removeAll()
+        checkInDetailTaskTokens.removeAll()
+        checkInMonthTasks.values.forEach { $0.cancel() }
+        checkInMonthTasks.removeAll()
+        checkInMonthTaskTokens.removeAll()
+        personalBestsTask?.cancel()
+        personalBestsTask = nil
+        recordMetricsTasks.values.forEach { $0.cancel() }
+        recordMetricsTasks.removeAll()
+        cachedCheckInMonths.removeAll()
+        cachedCheckInDetails.removeAll()
+        cachedPersonalBests = nil
+        cachedRecordMetrics.removeAll()
+        growthCalendarVisibleMonth = nil
+        growthCalendarSelectedDate = nil
         path.removeAll()
         overlay = nil
         await playbackService.clear()

@@ -37,6 +37,10 @@ public struct GrowthRecordView: View {
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
+        .task {
+            await session.ensureActivityTypesAvailable()
+            await session.prefetchPersonalBests()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("growth.page")
     }
