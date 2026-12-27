@@ -18,6 +18,7 @@ public enum AppRoute: Hashable, Sendable, Codable {
     case pendingSync
     case recordPicker
     case recordActivity(activityTypeId: String, planItemId: String?, source: RecordSource)
+    case recordActivityEdit(recordId: String)
     case mathEntry
     case mathTutor(sessionId: String)
     case mathPractice(variantId: String, challengeId: String?)

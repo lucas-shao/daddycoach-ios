@@ -45,7 +45,6 @@ public struct RecordPickerView: View {
                     .dcMinTouch()
                 Spacer()
             }
-            todayRecords
         }
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
@@ -54,64 +53,11 @@ public struct RecordPickerView: View {
             await session.refreshTodayActivityRecords()
         }
         .navigationTitle("记一下")
+        .accessibilityIdentifier("record.picker")
     }
 
     private var displayTypes: [ActivityTypeDTO] {
         ActivityTypePolicy.recordableTypes(session.activityTypes)
-    }
-
-    private var todayRecords: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("今天已记录")
-                .font(DesignTokens.FontToken.cardTitle)
-            if session.mergedTodayRecords().isEmpty {
-                Text(RecordPresentationPolicy.emptyTodayCopy)
-                    .font(DesignTokens.FontToken.caption)
-                    .foregroundStyle(DesignTokens.ColorToken.secondary)
-            } else {
-                let records = session.mergedTodayRecords()
-                let snapshots = records.map { ShareCardPolicy.recordSnapshot(from: $0, confirmation: session.confirmation(for: $0)) }
-                let latestId = ShareCardPolicy.latestRecordId(in: snapshots)
-                ForEach(records, id: \.id) { record in
-                    HStack {
-                        Text(ActivityHistoryPolicy.displayName(for: record, catalog: catalog))
-                        Spacer()
-                        Text(
-                            RecordPresentationPolicy.scoreText(
-                                value: record.value,
-                                unit: record.unit,
-                                metricType: catalog.first(where: { $0.id == record.activityTypeId })?.metricType
-                            )
-                        )
-                        if record.id == latestId {
-                            Button("改一下") { session.openHomeRecordEdit(record: record) }
-                                .font(DesignTokens.FontToken.caption)
-                                .dcMinTouch()
-                            if let snapshot = snapshots.first(where: { $0.id == record.id }),
-                               ShareCardPolicy.showsPersistentShareButton(record: snapshot, latestId: latestId, catalog: session.shareCatalog) {
-                                Button(ShareCardPolicy.compactSingleCard) {
-                                    session.presentSingleShareCard(record: record, confirmation: session.confirmation(for: record))
-                                }
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(DesignTokens.ColorToken.mustBlue)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 48)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(DesignTokens.ColorToken.dad, lineWidth: 1)
-                                )
-                                .accessibilityLabel("生成打卡图，\(ActivityHistoryPolicy.displayName(for: record, catalog: catalog)) \(RecordPresentationPolicy.scoreText(value: record.value, unit: record.unit, metricType: catalog.first(where: { $0.id == record.activityTypeId })?.metricType))")
-                            }
-                        }
-                    }
-                    .font(DesignTokens.FontToken.body)
-                }
-            }
-        }
-    }
-
-    private var catalog: [ActivityTypeDTO] {
-        session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
     }
 }
 
@@ -120,17 +66,31 @@ public struct RecordActivityView: View {
     let activityTypeId: String
     let planItemId: String?
     let source: RecordSource
+    let editingRecordId: String?
     @State private var digits = "0"
     @State private var lastCaption = RecordPresentationPolicy.firstRecordCopy
     @State private var bestCaption: String?
     @State private var metricsError: String?
     @State private var metricsLoading = false
+    @State private var mutationMessage: String?
+    @State private var outlierToken: String?
+    @State private var idempotencyKey = UUID().uuidString
+    @State private var confirmDelete = false
+    @State private var isSavingEdit = false
+    @State private var didPrefill = false
 
-    public init(session: AppSession, activityTypeId: String, planItemId: String?, source: RecordSource) {
+    public init(
+        session: AppSession,
+        activityTypeId: String,
+        planItemId: String?,
+        source: RecordSource,
+        editingRecordId: String? = nil
+    ) {
         self.session = session
         self.activityTypeId = activityTypeId
         self.planItemId = planItemId
         self.source = source
+        self.editingRecordId = editingRecordId
     }
 
     public var body: some View {
@@ -138,11 +98,11 @@ public struct RecordActivityView: View {
             DCCard {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text(type?.name ?? "记录")
+                        Text(type?.name ?? editingRecord?.name ?? "记录")
                             .font(DesignTokens.FontToken.cardTitle)
                         Spacer()
                     }
-                    Text(type?.metricType == "count" ? "记一次连续练习的个数" : "记一次连续练习的时长")
+                    Text(isEditing ? "改一下这次记下的成绩" : (type?.metricType == "count" ? "记一次连续练习的个数" : "记一次连续练习的时长"))
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                     Text(type?.metricType == "count" ? "这次连续做了多少？" : "这次连续练习了多久？")
                         .font(DesignTokens.FontToken.caption)
@@ -150,10 +110,11 @@ public struct RecordActivityView: View {
                         Text(digits)
                             .font(DesignTokens.FontToken.pbNumber)
                             .foregroundStyle(DesignTokens.ColorToken.ink)
+                            .accessibilityIdentifier("record.value")
                         Text(unit)
                             .font(DesignTokens.FontToken.cardTitle)
                     }
-                    if type?.metricType != "count" {
+                    if type?.metricType != "count" && type?.metricType != "completion" {
                         HStack {
                             ForEach([5, 10, 15, 20, 30], id: \.self) { item in
                                 Button("\(item) 分钟") { digits = String(item) }
@@ -161,9 +122,10 @@ public struct RecordActivityView: View {
                                     .frame(height: 40)
                                     .background(DesignTokens.ColorToken.paperSoft)
                                     .clipShape(Capsule())
+                                    .accessibilityIdentifier("record.minutes.\(item)")
                             }
                         }
-                    } else {
+                    } else if type?.metricType == "count" {
                         HStack {
                             Button("-") { adjust(-1) }.dcMinTouch()
                             Button("+") { adjust(1) }.dcMinTouch()
@@ -172,6 +134,12 @@ public struct RecordActivityView: View {
                     metricsRow
                     if let hint = session.lastActivityHint {
                         DCDegradedBanner(hint)
+                    }
+                    if let mutationMessage {
+                        DCDegradedBanner(mutationMessage)
+                    }
+                    if isEditing {
+                        editActions
                     }
                 }
             }
@@ -184,6 +152,7 @@ public struct RecordActivityView: View {
                                 .frame(maxWidth: .infinity, minHeight: 56)
                                 .background(DesignTokens.ColorToken.paperSoft)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .accessibilityIdentifier("record.key.\(key)")
                         }
                     }
                     Button {
@@ -192,15 +161,30 @@ public struct RecordActivityView: View {
                         Image(systemName: "delete.left")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
-                    DCButton(session.isSavingActivity ? "正在记下…" : "记好啦", kind: .dad, enabled: !session.isSavingActivity) {
-                        Task {
-                            await session.submitActivityRecord(
-                                activityTypeId: resolvedTypeId,
-                                value: type?.metricType == "completion" ? nil : Int(digits),
-                                planItemId: planItemId,
-                                metricType: type?.metricType ?? "minutes"
-                            )
-                            await reloadMetrics()
+                    .accessibilityLabel("删除一位")
+                    .accessibilityIdentifier("record.key.delete")
+                    if isEditing {
+                        if outlierToken != nil {
+                            DCButton(HomeRecordEditPolicy.outlierConfirmTitle, kind: .dad, enabled: !isSavingEdit) {
+                                Task { await saveEdit(confirmingOutlier: true) }
+                            }
+                        } else {
+                            DCButton(session.isSavingActivity || isSavingEdit ? "正在保存…" : HomeRecordEditPolicy.recordPageSaveTitle, kind: .dad, enabled: canSaveEdit && !isSavingEdit) {
+                                Task { await saveEdit() }
+                            }
+                            .accessibilityIdentifier("record.edit.save")
+                        }
+                    } else {
+                        DCButton(session.isSavingActivity ? "正在记下…" : "记好啦", kind: .dad, enabled: !session.isSavingActivity) {
+                            Task {
+                                await session.submitActivityRecord(
+                                    activityTypeId: resolvedTypeId,
+                                    value: type?.metricType == "completion" ? nil : Int(digits),
+                                    planItemId: planItemId,
+                                    metricType: type?.metricType ?? "minutes"
+                                )
+                                await reloadMetrics()
+                            }
                         }
                     }
                 }
@@ -210,9 +194,35 @@ public struct RecordActivityView: View {
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
         .navigationTitle("记一下")
-        .task(id: activityTypeId) {
+        .accessibilityIdentifier(isEditing ? "record.edit.page" : "record.page")
+        .task(id: editingRecordId ?? activityTypeId) {
             await session.refreshActivityTypes()
+            await session.refreshTodayActivityRecords()
+            prefillIfNeeded()
             await reloadMetrics()
+        }
+    }
+
+    @ViewBuilder
+    private var editActions: some View {
+        if confirmDelete {
+            DCDegradedBanner("\(HomeRecordEditPolicy.deleteConfirmTitle)\n\(HomeRecordEditPolicy.deleteConfirmMessage)")
+            HStack {
+                Button("删除") {
+                    Task { await deleteEdit() }
+                }
+                .foregroundStyle(DesignTokens.ColorToken.amberInk)
+                .dcMinTouch()
+                .accessibilityIdentifier("record.edit.delete.confirm")
+                Button("取消") { confirmDelete = false }
+                    .dcMinTouch()
+            }
+        } else {
+            Button(HomeRecordEditPolicy.deleteTitle) { confirmDelete = true }
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(DesignTokens.ColorToken.amberInk)
+                .dcMinTouch()
+                .accessibilityIdentifier("record.edit.delete")
         }
     }
 
@@ -239,21 +249,40 @@ public struct RecordActivityView: View {
         }
     }
 
+    private var isEditing: Bool { editingRecordId != nil }
+
+    private var editingRecord: ActivityRecordDTO? {
+        guard let editingRecordId else { return nil }
+        return session.homeRecord(id: editingRecordId)
+    }
+
     private var type: ActivityTypeDTO? {
-        session.activityTypes.first(where: { $0.id == activityTypeId || $0.code == activityTypeId })
-            ?? session.activityTypeCatalog.first(where: { $0.id == activityTypeId || $0.code == activityTypeId })
+        let raw = editingRecord?.activityTypeId ?? activityTypeId
+        return session.activityTypes.first(where: { $0.id == raw || $0.code == raw })
+            ?? session.activityTypeCatalog.first(where: { $0.id == raw || $0.code == raw })
     }
 
     private var resolvedTypeId: String {
+        let raw = editingRecord?.activityTypeId ?? activityTypeId
         let catalog = session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
-        return ActivityTypeIdentity.resolvedServerId(raw: type?.id.isEmpty == false ? (type?.id ?? activityTypeId) : activityTypeId, catalog: catalog)
-            ?? ActivityTypeIdentity.resolvedServerId(raw: activityTypeId, catalog: catalog)
+        return ActivityTypeIdentity.resolvedServerId(raw: type?.id.isEmpty == false ? (type?.id ?? raw) : raw, catalog: catalog)
+            ?? ActivityTypeIdentity.resolvedServerId(raw: raw, catalog: catalog)
             ?? type?.code
-            ?? activityTypeId
+            ?? raw
     }
 
     private var unit: String {
-        ActivityRecordPolicy.unitLabel(metricType: type?.metricType ?? "minutes", unit: type?.unit)
+        ActivityRecordPolicy.unitLabel(metricType: type?.metricType ?? "minutes", unit: type?.unit ?? editingRecord?.unit)
+    }
+
+    private var parsedValue: Int? { Int(digits) }
+
+    private var canSaveEdit: Bool {
+        HomeRecordEditPolicy.canSave(
+            originalValue: editingRecord?.value,
+            newValue: parsedValue,
+            metricType: type?.metricType ?? "minutes"
+        )
     }
 
     private func append(_ key: String) {
@@ -271,6 +300,55 @@ public struct RecordActivityView: View {
             Text(value).font(DesignTokens.FontToken.body)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func prefillIfNeeded() {
+        guard isEditing, !didPrefill, let record = editingRecord else { return }
+        digits = record.value.map(String.init) ?? "0"
+        didPrefill = true
+    }
+
+    private func saveEdit(confirmingOutlier: Bool = false) async {
+        guard let record = editingRecord else {
+            mutationMessage = "这条记录已经不在了，列表会重新读取"
+            return
+        }
+        if let message = ActivityRecordPolicy.validate(metricType: type?.metricType ?? "minutes", value: parsedValue) {
+            mutationMessage = message
+            return
+        }
+        isSavingEdit = true
+        defer { isSavingEdit = false }
+        if confirmingOutlier {
+            idempotencyKey = HomeRecordEditPolicy.nextIdempotencyKey(previous: idempotencyKey, outlierConfirmed: true)
+        }
+        let result = await session.saveHomeRecordEdit(
+            record: record,
+            value: parsedValue,
+            outlierConfirmToken: confirmingOutlier ? outlierToken : nil,
+            idempotencyKey: idempotencyKey
+        )
+        if let token = result.outlierToken {
+            outlierToken = token
+            mutationMessage = result.message
+            return
+        }
+        if let message = result.message {
+            mutationMessage = message
+            return
+        }
+        mutationMessage = nil
+    }
+
+    private func deleteEdit() async {
+        guard let record = editingRecord else {
+            mutationMessage = "这条记录已经不在了，列表会重新读取"
+            return
+        }
+        if let message = await session.deleteHomeRecord(record) {
+            mutationMessage = message
+            confirmDelete = false
+        }
     }
 
     private func reloadMetrics() async {

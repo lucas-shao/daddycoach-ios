@@ -14,6 +14,7 @@ public enum UITestLaunchPolicy {
     public static let homeLatestNote = "home-latest-note"
     public static let homeNoLatestNote = "home-no-latest-note"
     public static let growthVoiceOnlyNote = "growth-voice-only-note"
+    public static let homeComplete = "home-complete"
 
     public static func scenario(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
         let raw = environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

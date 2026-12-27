@@ -62,6 +62,25 @@ assert "Core" in spec["packages"] and "AppleClient" in spec["packages"]
 print("project.yml structure OK")
 PY
 
+echo "== AppIcon =="
+python3 - <<'PY'
+import json, pathlib, struct, zlib
+icon = pathlib.Path("App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
+contents = json.loads(pathlib.Path("App/Assets.xcassets/AppIcon.appiconset/Contents.json").read_text())
+image = contents["images"][0]
+assert image["idiom"] == "universal"
+assert image["platform"] == "ios"
+assert image["size"] == "1024x1024"
+assert image["filename"] == "AppIcon-1024.png"
+data = icon.read_bytes()
+assert data[:8] == b"\x89PNG\r\n\x1a\n"
+# IHDR
+width, height, bit_depth, color_type = struct.unpack(">IIBB", data[16:26])
+assert (width, height) == (1024, 1024), (width, height)
+assert color_type == 2, f"AppIcon must be RGB without alpha, color_type={color_type}"
+print("AppIcon 1024x1024 RGB opaque OK")
+PY
+
 echo "== gitignore xcodeproj =="
 grep -q '\*.xcodeproj' .gitignore
 
@@ -87,7 +106,9 @@ required_files=(
   Packages/Core/Sources/Algorithms/HomeV6Policy.swift
   Packages/Core/Sources/Algorithms/HomeRecordEditPolicy.swift
   Packages/Core/Tests/CoreTests/HomeV6AndEditPolicyTests.swift
-  Packages/AppleClient/Sources/Features/Home/HomeRecordEditSheet.swift
+  App/Assets.xcassets/AppIcon.appiconset/Contents.json
+  App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+  App/Resources/dad-avatar.png
   Packages/Core/Sources/Algorithms/TimeAnomalyPolicy.swift
   Packages/Core/Sources/Algorithms/EnglishScorePolicy.swift
   Packages/Core/Sources/Algorithms/WrongBookPolicy.swift

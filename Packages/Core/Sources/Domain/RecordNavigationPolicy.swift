@@ -18,6 +18,7 @@ public enum RecordNavigationPolicy {
     public static func isRecordRoute(_ route: AppRoute?) -> Bool {
         guard let route else { return false }
         if case .recordActivity = route { return true }
+        if case .recordActivityEdit = route { return true }
         return false
     }
 

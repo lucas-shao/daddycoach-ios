@@ -200,6 +200,7 @@ final class WeeklyPlanFlatV1Tests: XCTestCase {
 
     func testSaveStayAndRecordPopGuard() {
         let record = AppRoute.recordActivity(activityTypeId: "english", planItemId: "p-en", source: .plan)
+        XCTAssertTrue(RecordNavigationPolicy.isRecordRoute(.recordActivityEdit(recordId: "r-en")))
         let origin = RecordNavigationPolicy.Origin(path: [record], navigationId: "nav-1")
         XCTAssertTrue(
             RecordNavigationPolicy.shouldPopAfterRecord(

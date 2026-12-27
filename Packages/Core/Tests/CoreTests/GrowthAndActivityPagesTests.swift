@@ -205,7 +205,9 @@ final class GrowthAndActivityPagesTests: XCTestCase {
         XCTAssertEqual(PersonalBestPolicy.scoreCaption(page.items[0]), "120 个")
         XCTAssertEqual(PersonalBestPolicy.scoreCaption(page.items[1]), ProductCopy.firstPBEmpty)
         XCTAssertEqual(PersonalBestPolicy.emptyCopy, "记下第一次，就会出现在这里")
-        XCTAssertEqual(PersonalBestPolicy.achievedCaption("2026-12-22T18:52:00+08:00"), "12 月 22 日 达到")
+        XCTAssertEqual(PersonalBestPolicy.achievedCaption("2026-12-22T18:52:00+08:00"), "2026 年 12 月 22 日 达到")
+        XCTAssertEqual(PersonalBestPolicy.achievedCaption("2026-12-26T18:10:00+08:00"), "2026 年 12 月 26 日 达到")
+        XCTAssertTrue(PersonalBestPolicy.cardsAreDisplayOnly)
         XCTAssertEqual(
             PersonalBestPolicy.improvementCaption(previousValue: 114, newValue: 120, delta: 6, unit: "个"),
             "比上次多 6 个"
