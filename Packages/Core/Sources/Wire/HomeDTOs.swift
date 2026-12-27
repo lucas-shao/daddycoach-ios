@@ -22,9 +22,11 @@ public struct DadNoteDTO: Codable, Sendable, Hashable {
     public var transcript: String?
     public var readAt: String?
     public var playedAt: String?
+    public var savedAt: String?
     public var version: Int
     public var transcribe: Bool?
     public var editable: Bool?
+    public var revokedAt: String?
 
     public init(
         id: String,
@@ -40,7 +42,9 @@ public struct DadNoteDTO: Codable, Sendable, Hashable {
         playedAt: String?,
         version: Int,
         transcribe: Bool? = nil,
-        editable: Bool? = nil
+        editable: Bool? = nil,
+        savedAt: String? = nil,
+        revokedAt: String? = nil
     ) {
         self.id = id
         self.targetDate = targetDate
@@ -53,9 +57,31 @@ public struct DadNoteDTO: Codable, Sendable, Hashable {
         self.transcript = transcript
         self.readAt = readAt
         self.playedAt = playedAt
+        self.savedAt = savedAt
         self.version = version
         self.transcribe = transcribe
         self.editable = editable
+        self.revokedAt = revokedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? ""
+        targetDate = try container.decode(BusinessDate.self, forKey: .targetDate)
+        contentType = try container.decodeIfPresent(String.self, forKey: .contentType) ?? "TEXT"
+        content = try container.decodeIfPresent(String.self, forKey: .content)
+        hasAudio = try container.decodeIfPresent(Bool.self, forKey: .hasAudio) ?? false
+        audioMediaId = try container.decodeIfPresent(String.self, forKey: .audioMediaId)
+        durationSec = try container.decodeIfPresent(Double.self, forKey: .durationSec)
+        transcriptAvailable = try container.decodeIfPresent(Bool.self, forKey: .transcriptAvailable)
+        transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
+        readAt = try container.decodeIfPresent(String.self, forKey: .readAt)
+        playedAt = try container.decodeIfPresent(String.self, forKey: .playedAt)
+        savedAt = try container.decodeIfPresent(String.self, forKey: .savedAt)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 0
+        transcribe = try container.decodeIfPresent(Bool.self, forKey: .transcribe)
+        editable = try container.decodeIfPresent(Bool.self, forKey: .editable)
+        revokedAt = try container.decodeIfPresent(String.self, forKey: .revokedAt)
     }
 
     public var showsTranscript: Bool {
@@ -257,6 +283,7 @@ public struct HomeDTO: Codable, Sendable {
     public var businessDate: BusinessDate
     public var greeting: GreetingDTO
     public var dadNote: DadNoteDTO?
+    public var latestDadTextNote: DadNoteDTO?
     public var plan: HomePlanDTO
     public var checkIn: CheckInDTO
     public var optionalAssignment: HomeOptionalAssignmentDTO?
@@ -279,11 +306,13 @@ public struct HomeDTO: Codable, Sendable {
         resume: HomeResumeDTO?,
         mathSummary: JSONValue? = nil,
         englishSummary: JSONValue? = nil,
-        challengeSummary: JSONValue? = nil
+        challengeSummary: JSONValue? = nil,
+        latestDadTextNote: DadNoteDTO? = nil
     ) {
         self.businessDate = businessDate
         self.greeting = greeting
         self.dadNote = dadNote
+        self.latestDadTextNote = latestDadTextNote
         self.plan = plan
         self.checkIn = checkIn
         self.optionalAssignment = optionalAssignment
@@ -300,6 +329,7 @@ public struct HomeDTO: Codable, Sendable {
         businessDate = try container.decode(BusinessDate.self, forKey: .businessDate)
         greeting = try container.decode(GreetingDTO.self, forKey: .greeting)
         dadNote = try container.decodeIfPresent(DadNoteDTO.self, forKey: .dadNote)
+        latestDadTextNote = try container.decodeIfPresent(DadNoteDTO.self, forKey: .latestDadTextNote)
         plan = try container.decode(HomePlanDTO.self, forKey: .plan)
         checkIn = try container.decode(CheckInDTO.self, forKey: .checkIn)
         optionalAssignment = try container.decodeIfPresent(HomeOptionalAssignmentDTO.self, forKey: .optionalAssignment)
@@ -641,6 +671,8 @@ public struct CheckInMonthDTO: Codable, Sendable {
 
 public struct CheckInDetailItemDTO: Codable, Sendable, Hashable {
     public var planItemId: String
+    public var activityTypeId: String?
+    public var code: String?
     public var name: String
     public var status: String
     public var completedAt: String?
@@ -659,9 +691,13 @@ public struct CheckInDetailItemDTO: Codable, Sendable, Hashable {
         isBreakthrough: Bool?,
         explained: Bool?,
         completedLater: Bool?,
-        assignmentNote: String?
+        assignmentNote: String?,
+        activityTypeId: String? = nil,
+        code: String? = nil
     ) {
         self.planItemId = planItemId
+        self.activityTypeId = activityTypeId
+        self.code = code
         self.name = name
         self.status = status
         self.completedAt = completedAt
@@ -676,6 +712,11 @@ public struct CheckInDetailItemDTO: Codable, Sendable, Hashable {
 public struct ActivityResultDTO: Codable, Sendable, Hashable {
     public var value: Int?
     public var unit: String?
+
+    public init(value: Int?, unit: String?) {
+        self.value = value
+        self.unit = unit
+    }
 }
 
 public struct CheckInActivityDTO: Codable, Sendable, Hashable {
@@ -730,6 +771,7 @@ public struct CheckInDetailDTO: Codable, Sendable {
     public var activities: [CheckInActivityDTO]
     public var challenge: CheckInChallengeDTO?
     public var dadNote: DadNoteDTO?
+    public var incompleteReasons: [HomeIncompleteReasonDTO]
     public var mathSummary: JSONValue?
     public var englishSummary: JSONValue?
     public var challengeSummary: JSONValue?
@@ -747,7 +789,8 @@ public struct CheckInDetailDTO: Codable, Sendable {
         englishSummary: JSONValue? = nil,
         challengeSummary: JSONValue? = nil,
         learningSummary: JSONValue? = nil,
-        items: [CheckInDetailItemDTO]? = nil
+        items: [CheckInDetailItemDTO]? = nil,
+        incompleteReasons: [HomeIncompleteReasonDTO] = []
     ) {
         self.businessDate = businessDate
         self.checkIn = checkIn
@@ -757,6 +800,7 @@ public struct CheckInDetailDTO: Codable, Sendable {
         self.activities = activities
         self.challenge = challenge
         self.dadNote = dadNote
+        self.incompleteReasons = incompleteReasons
         self.mathSummary = mathSummary
         self.englishSummary = englishSummary
         self.challengeSummary = challengeSummary
@@ -777,6 +821,7 @@ public struct CheckInDetailDTO: Codable, Sendable {
         activities = try container.decodeIfPresent([CheckInActivityDTO].self, forKey: .activities) ?? []
         challenge = try container.decodeIfPresent(CheckInChallengeDTO.self, forKey: .challenge)
         dadNote = try container.decodeIfPresent(DadNoteDTO.self, forKey: .dadNote)
+        incompleteReasons = try container.decodeIfPresent([HomeIncompleteReasonDTO].self, forKey: .incompleteReasons) ?? []
         mathSummary = try container.decodeIfPresent(JSONValue.self, forKey: .mathSummary)
         englishSummary = try container.decodeIfPresent(JSONValue.self, forKey: .englishSummary)
         challengeSummary = try container.decodeIfPresent(JSONValue.self, forKey: .challengeSummary)
@@ -793,6 +838,7 @@ public struct CheckInDetailDTO: Codable, Sendable {
         try container.encode(activities, forKey: .activities)
         try container.encodeIfPresent(challenge, forKey: .challenge)
         try container.encodeIfPresent(dadNote, forKey: .dadNote)
+        try container.encode(incompleteReasons, forKey: .incompleteReasons)
         try container.encodeIfPresent(mathSummary, forKey: .mathSummary)
         try container.encodeIfPresent(englishSummary, forKey: .englishSummary)
         try container.encodeIfPresent(challengeSummary, forKey: .challengeSummary)
@@ -801,6 +847,6 @@ public struct CheckInDetailDTO: Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case businessDate, checkIn, items, mandatory, optional, activities
-        case challenge, dadNote, mathSummary, englishSummary, challengeSummary, learningSummary
+        case challenge, dadNote, incompleteReasons, mathSummary, englishSummary, challengeSummary, learningSummary
     }
 }

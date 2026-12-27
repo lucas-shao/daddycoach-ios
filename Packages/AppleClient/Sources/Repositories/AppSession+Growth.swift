@@ -95,7 +95,12 @@ extension AppSession {
                case .finished(let envelope) = noteDelivery,
                let note = envelope.note {
                 sanitized.dadNote = note
-                return sanitized
+            }
+        }
+        if sanitized.incompleteReasons.isEmpty {
+            if let homeDelivery = try? await authorizedClient().send(Endpoints.home(date: date), idempotencyKey: nil),
+               case .finished(let home) = homeDelivery {
+                sanitized.incompleteReasons = home.incompleteReasons.map(\.sanitizedForDisplay)
             }
         }
         return sanitized

@@ -12,27 +12,36 @@ public struct PersonalBestView: View {
     public init(session: AppSession) { self.session = session }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: 20) {
-            GrowthSidebar(session: session, selected: .personalBest)
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("成长记录").font(DesignTokens.FontToken.planTitle)
-                    Text("个人最佳 · \(PersonalBestPolicy.compareHint)")
-                        .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    Spacer()
-                    Button("全部突破记录") {
-                        session.navigate(.personalBestHistory(activityTypeId: PersonalBestPolicy.allTypesFilterId))
-                    }
-                    .dcMinTouch()
-                }
-                content
-            }
+        VStack(alignment: .leading, spacing: 20) {
+            header
+            content
         }
-        .padding(DesignTokens.Space.landscapeMargin)
-        .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
-        .navigationTitle("个人最佳")
         .task { await reload() }
+        .accessibilityIdentifier("growth.personalBest")
+    }
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("个人最佳")
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(DesignTokens.ColorToken.ink)
+                Text(PersonalBestPolicy.subtitle)
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color(red: 102 / 255, green: 111 / 255, blue: 128 / 255))
+            }
+            Spacer()
+            Text(PersonalBestPolicy.recordCountCaption(visibleItems.count))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color(red: 194 / 255, green: 65 / 255, blue: 12 / 255))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color(red: 255 / 255, green: 247 / 255, blue: 237 / 255))
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(Color(red: 245 / 255, green: 213 / 255, blue: 181 / 255), lineWidth: 1)
+                )
+        }
     }
 
     @ViewBuilder
@@ -42,10 +51,22 @@ public struct PersonalBestView: View {
         } else if let errorMessage, items.isEmpty {
             GrowthLoadError(message: errorMessage) { Task { await reload() } }
         } else if visibleItems.isEmpty {
-            DCEmptyState(title: ProductCopy.firstPBEmpty, detail: "记下第一次成绩后，这里会留下你自己的最好记录")
+            VStack(spacing: 16) {
+                Image(systemName: "trophy")
+                    .font(.system(size: 42))
+                    .foregroundStyle(DesignTokens.ColorToken.honey)
+                Text(ProductCopy.firstPBEmpty)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(DesignTokens.ColorToken.ink)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
+            let columns = Array(
+                repeating: GridItem(.flexible(), spacing: 24),
+                count: PersonalBestPolicy.gridColumnCount(recordCount: visibleItems.count)
+            )
             ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                LazyVGrid(columns: columns, spacing: 24) {
                     ForEach(visibleItems, id: \.activityTypeId) { item in
                         bestCard(item)
                     }
@@ -54,66 +75,66 @@ public struct PersonalBestView: View {
         }
     }
 
+    private var catalog: [ActivityTypeDTO] {
+        session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog
+    }
+
     private var visibleItems: [PersonalBestItemDTO] {
-        PersonalBestPolicy.quantifiableItems(items, catalog: session.activityTypeCatalog.isEmpty ? session.activityTypes : session.activityTypeCatalog)
+        PersonalBestPolicy.recordedItems(items, catalog: catalog)
     }
 
     private func bestCard(_ item: PersonalBestItemDTO) -> some View {
-        Button {
+        let type = catalog.first(where: { $0.id == item.activityTypeId })
+        return Button {
             session.navigate(.personalBestHistory(activityTypeId: item.activityTypeId))
         } label: {
             DCCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(item.name).font(DesignTokens.FontToken.cardTitle).foregroundStyle(DesignTokens.ColorToken.ink)
-                        Spacer()
-                        DCBadge("个人最佳", tone: .amber)
-                    }
-                    if PersonalBestPolicy.hasRecord(item) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("\(item.bestValue ?? 0)")
-                                .font(DesignTokens.FontToken.pbNumber)
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .top) {
+                        ActivityGlyph(code: type?.code ?? "", iconKey: type?.iconKey ?? "", symbolSize: 28)
+                            .frame(width: 72, height: 72)
+                            .background(DesignTokens.ColorToken.paperSoft)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.name)
+                                .font(.system(size: 26, weight: .bold))
                                 .foregroundStyle(DesignTokens.ColorToken.ink)
-                            Text(item.unit ?? "")
-                                .font(DesignTokens.FontToken.cardTitle)
-                                .foregroundStyle(DesignTokens.ColorToken.ink)
+                            Text(PersonalBestPolicy.metricLabel(metricType: type?.metricType))
+                                .font(.system(size: 16))
+                                .foregroundStyle(Color(red: 138 / 255, green: 144 / 255, blue: 160 / 255))
                         }
-                        Text(PersonalBestPolicy.achievedCaption(item.achievedAt))
-                            .font(DesignTokens.FontToken.caption)
-                            .foregroundStyle(DesignTokens.ColorToken.secondary)
-                        Text(PersonalBestPolicy.breakthroughCountCaption(item.recentEvents))
-                            .font(DesignTokens.FontToken.caption)
-                            .foregroundStyle(DesignTokens.ColorToken.secondary)
-                        eventChips(item)
-                    } else {
-                        Text(ProductCopy.firstPBEmpty)
-                            .font(DesignTokens.FontToken.cardTitle)
-                            .foregroundStyle(DesignTokens.ColorToken.ink)
-                        Text("这个项目还没有成绩，等你来记下第一次。")
-                            .font(DesignTokens.FontToken.caption)
-                            .foregroundStyle(DesignTokens.ColorToken.secondary)
+                        Spacer()
+                        Text(PersonalBestPolicy.badgeTitle)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(red: 194 / 255, green: 65 / 255, blue: 12 / 255))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(red: 255 / 255, green: 247 / 255, blue: 237 / 255))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule().stroke(Color(red: 245 / 255, green: 213 / 255, blue: 181 / 255), lineWidth: 1)
+                            )
                     }
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(item.bestValue ?? 0)")
+                            .font(.system(size: 84, weight: .bold))
+                            .foregroundStyle(DesignTokens.ColorToken.ink)
+                        Text(item.unit ?? type?.unit ?? "")
+                            .font(.system(size: 26, weight: .semibold))
+                            .foregroundStyle(DesignTokens.ColorToken.ink)
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "calendar")
+                        Text(PersonalBestPolicy.achievedCaption(item.achievedAt))
+                    }
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color(red: 102 / 255, green: 111 / 255, blue: 128 / 255))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 220, alignment: .leading)
             }
         }
         .buttonStyle(.plain)
-    }
-
-    private func eventChips(_ item: PersonalBestItemDTO) -> some View {
-        let events = Array((item.recentEvents ?? []).prefix(4).reversed())
-        return HStack {
-            ForEach(Array(events.enumerated()), id: \.offset) { index, event in
-                let latest = index == events.count - 1
-                Text("\(event.newValue) \(item.unit ?? "")")
-                    .font(DesignTokens.FontToken.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(latest ? DesignTokens.ColorToken.amberFill : DesignTokens.ColorToken.paperSoft)
-                    .foregroundStyle(latest ? DesignTokens.ColorToken.amberInk : DesignTokens.ColorToken.ink)
-                    .clipShape(Capsule())
-            }
-        }
+        .accessibilityIdentifier("growth.personalBest.\(item.name)")
     }
 
     private func reload() async {
@@ -147,23 +168,34 @@ public struct PersonalBestHistoryView: View {
     }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: 20) {
-            GrowthSidebar(session: session, selected: .personalBest)
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("突破记录").font(DesignTokens.FontToken.planTitle)
-                    Text(PersonalBestPolicy.compareHint)
-                        .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(DesignTokens.ColorToken.secondary)
-                    Spacer()
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Button {
+                    if !session.path.isEmpty { session.path.removeLast() }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(DesignTokens.ColorToken.ink)
+                        .frame(width: 56, height: 56)
+                        .background(DesignTokens.ColorToken.surface)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(DesignTokens.ColorToken.stroke, lineWidth: 1))
                 }
-                filterBar
-                content
+                .buttonStyle(.plain)
+                .accessibilityLabel("返回")
+                Text("突破记录").font(DesignTokens.FontToken.planTitle)
+                Text(PersonalBestPolicy.compareHint)
+                    .font(DesignTokens.FontToken.caption)
+                    .foregroundStyle(DesignTokens.ColorToken.secondary)
+                Spacer()
             }
+            filterBar
+            content
         }
         .padding(DesignTokens.Space.landscapeMargin)
         .background(DesignTokens.ColorToken.paper.ignoresSafeArea())
-        .navigationTitle("突破记录")
+        .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
         .task(id: selectedTypeId) { await reload() }
     }
 

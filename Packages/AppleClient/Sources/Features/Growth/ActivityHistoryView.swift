@@ -18,8 +18,7 @@ public struct ActivityHistoryView: View {
     public init(session: AppSession) { self.session = session }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: 20) {
-            GrowthSidebar(session: session, selected: .activityHistory)
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     Text("成长记录").font(DesignTokens.FontToken.planTitle)

@@ -78,8 +78,12 @@ extension AppSession {
             banner = HomeV6Policy.pendingEditCopy
             return
         }
-        let today = home?.businessDate ?? BusinessCalendar.businessDate(from: Date())
-        guard HomeRecordEditPolicy.isSameBusinessDay(recordDate: record.businessDate, today: today) else {
+        let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
+        guard HomeRecordEditPolicy.isSameBusinessDay(
+            recordDate: record.businessDate,
+            today: today,
+            now: BusinessCalendar.startOfDay(today)
+        ) else {
             banner = HomeV6Policy.dateRolledCopy
             Task { await refreshHome() }
             return
@@ -99,9 +103,13 @@ extension AppSession {
         outlierConfirmToken: String?,
         idempotencyKey: String
     ) async -> (message: String?, outlierToken: String?) {
-        let todayNow = BusinessCalendar.businessDate(from: Date())
+        let todayNow = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         let opened = homeEditOpenedOn ?? home?.businessDate ?? todayNow
-        guard HomeRecordEditPolicy.isSameBusinessDay(recordDate: record.businessDate, today: opened) else {
+        guard HomeRecordEditPolicy.isSameBusinessDay(
+            recordDate: record.businessDate,
+            today: opened,
+            now: BusinessCalendar.startOfDay(opened)
+        ) else {
             overlay = nil
             banner = HomeV6Policy.dateRolledCopy
             await refreshHome()
@@ -140,9 +148,13 @@ extension AppSession {
     }
 
     public func deleteHomeRecord(_ record: ActivityRecordDTO) async -> String? {
-        let todayNow = BusinessCalendar.businessDate(from: Date())
+        let todayNow = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         let opened = homeEditOpenedOn ?? home?.businessDate ?? todayNow
-        guard HomeRecordEditPolicy.isSameBusinessDay(recordDate: record.businessDate, today: opened) else {
+        guard HomeRecordEditPolicy.isSameBusinessDay(
+            recordDate: record.businessDate,
+            today: opened,
+            now: BusinessCalendar.startOfDay(opened)
+        ) else {
             overlay = nil
             banner = HomeV6Policy.dateRolledCopy
             await refreshHome()

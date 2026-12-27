@@ -7,6 +7,7 @@ public enum AppRoute: Hashable, Sendable, Codable {
     case weeklyPlan
     case activityTypeManage
     case growthCalendar
+    case growthCalendarDate(date: String)
     case growthDailyDetail(date: String)
     case activityHistory
     case personalBest

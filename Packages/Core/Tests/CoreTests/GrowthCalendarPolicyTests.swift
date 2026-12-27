@@ -126,20 +126,14 @@ final class GrowthCalendarPolicyTests: XCTestCase {
         XCTAssertEqual(GrowthCalendarPolicy.mappedStatus("nope"), "unplanned")
         XCTAssertEqual(GrowthCalendarPolicy.statusLabel("completed"), "已打卡")
         XCTAssertEqual(GrowthCalendarPolicy.statusLabel("partial"), "部分完成")
-        XCTAssertEqual(GrowthCalendarPolicy.statusLabel("explained"), "已说明原因")
+        XCTAssertEqual(GrowthCalendarPolicy.statusLabel("explained"), "未完成")
         XCTAssertEqual(GrowthCalendarPolicy.statusLabel("rest"), "休息日")
         XCTAssertEqual(GrowthCalendarPolicy.statusLabel("pending"), "未完成")
+        XCTAssertEqual(GrowthDailyDetailPolicy.checkInStatusLabel("completed"), "全部完成")
     }
 
-    func testSelectionSurvivesMonthSwitchAndClampsInvalidDay() {
+    func testMonthSwitchSelectsTodayOrFirstDay() {
         let today = BusinessDate(iso: "2026-12-23")!
-        let kept = GrowthCalendarPolicy.selectedDate(
-            afterShowing: YearMonth(year: 2026, month: 12),
-            today: today,
-            previous: BusinessDate(iso: "2026-12-10")!
-        )
-        XCTAssertEqual(kept.iso, "2026-12-10")
-
         let jumpToToday = GrowthCalendarPolicy.selectedDate(
             afterShowing: YearMonth(year: 2026, month: 12),
             today: today,
@@ -147,19 +141,12 @@ final class GrowthCalendarPolicyTests: XCTestCase {
         )
         XCTAssertEqual(jumpToToday.iso, "2026-12-23")
 
-        let clamped = GrowthCalendarPolicy.selectedDate(
+        let firstOfOtherMonth = GrowthCalendarPolicy.selectedDate(
             afterShowing: YearMonth(year: 2026, month: 2),
             today: today,
             previous: BusinessDate(iso: "2026-01-31")!
         )
-        XCTAssertEqual(clamped.iso, "2026-02-28")
-
-        let leapClamp = GrowthCalendarPolicy.selectedDate(
-            afterShowing: YearMonth(year: 2024, month: 2),
-            today: today,
-            previous: BusinessDate(iso: "2024-01-31")!
-        )
-        XCTAssertEqual(leapClamp.iso, "2024-02-29")
+        XCTAssertEqual(firstOfOtherMonth.iso, "2026-02-01")
 
         let firstWhenNoPrevious = GrowthCalendarPolicy.selectedDate(
             afterShowing: YearMonth(year: 2027, month: 1),
@@ -167,6 +154,7 @@ final class GrowthCalendarPolicyTests: XCTestCase {
             previous: nil
         )
         XCTAssertEqual(firstWhenNoPrevious.iso, "2027-01-01")
+        XCTAssertEqual(GrowthCalendarPolicy.month(containing: today).iso, "2026-12")
     }
 
     func testAccessibilityIdentifiersAndLabelsAreStable() {

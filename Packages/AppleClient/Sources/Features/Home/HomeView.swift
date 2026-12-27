@@ -111,7 +111,7 @@ public struct HomeView: View {
             .accessibilityIdentifier("home.weeklyPlan")
             .accessibilityLabel("我的周计划")
             Button {
-                session.navigate(.growthCalendar)
+                session.openGrowthCalendar()
             } label: {
                 Label("成长记录", systemImage: "chart.bar")
                     .font(.system(size: 19, weight: .semibold))
@@ -138,7 +138,7 @@ public struct HomeView: View {
         DCCard {
             VStack(alignment: .leading, spacing: 30) {
                 greetingRow
-                if sideBySide, HomeV6Policy.dadMessageText(session.home?.dadNote) != nil {
+                if sideBySide, HomeV6Policy.latestDadTextNote(session.home) != nil {
                     HStack(alignment: .top, spacing: 16) {
                         quoteBlock
                         dadMessageBlock
@@ -150,6 +150,7 @@ public struct HomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.companion")
     }
 
@@ -196,28 +197,58 @@ public struct HomeView: View {
 
     @ViewBuilder
     private var dadMessageBlock: some View {
-        if let text = HomeV6Policy.dadMessageText(session.home?.dadNote) {
-            VStack(alignment: .leading, spacing: 12) {
-                Label(HomeV6Policy.dadMessageTitle, systemImage: "heart.text.square")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(DesignTokens.ColorToken.amberInk)
-                Text(text)
-                    .font(.system(size: 25, weight: .semibold))
-                    .foregroundStyle(DesignTokens.ColorToken.messageInk)
-                    .lineLimit(4)
-                    .lineSpacing(8)
+        if let note = HomeV6Policy.latestDadTextNote(session.home),
+           let text = DadNoteTextPolicy.trimmedContent(note) {
+            Button {
+                session.openGrowthCalendar(date: note.targetDate)
+            } label: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center, spacing: 10) {
+                        Label(HomeV6Policy.dadMessageTitle, systemImage: "heart.text.square")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(DesignTokens.ColorToken.amberInk)
+                        Spacer(minLength: 8)
+                        Text(DadNoteTextPolicy.homeDatePill(note.targetDate))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(red: 154 / 255, green: 52 / 255, blue: 18 / 255))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color(red: 255 / 255, green: 237 / 255, blue: 213 / 255))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color(red: 243 / 255, green: 211 / 255, blue: 176 / 255), lineWidth: 1)
+                            )
+                    }
+                    Text(text)
+                        .font(.system(size: 25, weight: .semibold))
+                        .foregroundStyle(DesignTokens.ColorToken.messageInk)
+                        .lineLimit(4)
+                        .lineSpacing(8)
+                        .multilineTextAlignment(.leading)
+                    HStack {
+                        Spacer()
+                        Text(HomeV6Policy.dadMessageAction)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Color(red: 194 / 255, green: 65 / 255, blue: 12 / 255))
+                    }
+                }
+                .padding(.horizontal, 26)
+                .padding(.top, 24)
+                .padding(.bottom, 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(DesignTokens.ColorToken.noteFill)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color(red: 240 / 255, green: 214 / 255, blue: 184 / 255), lineWidth: 1)
+                )
+                .shadow(color: Color(red: 89 / 255, green: 66 / 255, blue: 27 / 255).opacity(0.06), radius: 10, y: 4)
             }
-            .padding(.horizontal, 26)
-            .padding(.top, 24)
-            .padding(.bottom, 26)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DesignTokens.ColorToken.noteFill)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(DesignTokens.ColorToken.messageStroke, lineWidth: 1)
-            )
+            .buttonStyle(.plain)
             .accessibilityIdentifier("home.dadMessage")
+            .accessibilityLabel("\(HomeV6Policy.dadMessageTitle)，\(DadNoteTextPolicy.homeDatePill(note.targetDate))，\(text)")
+            .accessibilityHint(HomeV6Policy.dadMessageAction)
         }
     }
 
@@ -278,6 +309,7 @@ public struct HomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: scrollInternally ? .infinity : nil, alignment: .top)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.todayCheckIn")
     }
 
@@ -408,6 +440,7 @@ public struct HomeView: View {
                 recordedGroupRow(group, planItem: nil, showDivider: false)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.extraSection")
     }
 
@@ -502,6 +535,7 @@ public struct HomeView: View {
                     session.prepareIncompleteReasonDraftForEdit()
                     session.overlay = .incompleteReason(.allRemaining)
                 }
+                .accessibilityIdentifier("home.incompleteReason.edit")
             }
             if session.canWithdrawIncompleteReason {
                 Button("撤回") {
@@ -522,6 +556,7 @@ public struct HomeView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(DesignTokens.ColorToken.reasonStroke, lineWidth: 1)
         )
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.incompleteReason.explained")
     }
 
