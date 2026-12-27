@@ -107,7 +107,7 @@ public struct ActivityHistoryView: View {
             .frame(width: 28, height: 28)
             Text(ActivityHistoryPolicy.displayName(for: record, catalog: catalogList))
                 .font(DesignTokens.FontToken.body)
-            Text(ActivityHistoryPolicy.scoreCaption(value: record.value, unit: record.unit, metricType: catalog(for: record)?.metricType))
+            Text(ActivityHistoryPolicy.scoreCaption(value: record.value, unit: record.unit, metricType: record.metricType ?? catalog(for: record)?.metricType))
                 .font(DesignTokens.FontToken.body)
             if record.isBreakthrough {
                 DCBadge("新纪录", tone: .amber)
@@ -123,7 +123,7 @@ public struct ActivityHistoryView: View {
 
     private func recordSheet(_ record: ActivityRecordDTO) -> some View {
         let name = ActivityHistoryPolicy.displayName(for: record, catalog: catalogList)
-        let score = ActivityHistoryPolicy.scoreCaption(value: record.value, unit: record.unit, metricType: catalog(for: record)?.metricType)
+        let score = ActivityHistoryPolicy.scoreCaption(value: record.value, unit: record.unit, metricType: record.metricType ?? catalog(for: record)?.metricType)
         return VStack(alignment: .leading, spacing: 16) {
             Text(name).font(DesignTokens.FontToken.cardTitle)
             Text("\(score) · \(GrowthDailyDetailPolicy.dateTimeCaption(record.completedAt))")
@@ -188,7 +188,7 @@ public struct ActivityHistoryView: View {
     }
 
     private func catalog(for record: ActivityRecordDTO) -> ActivityTypeDTO? {
-        catalogList.first(where: { $0.id == record.activityTypeId })
+        ActivityTypeIdentity.catalogEntry(matching: record.activityTypeId, in: catalogList)
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {

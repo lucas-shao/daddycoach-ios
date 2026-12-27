@@ -79,7 +79,7 @@ public enum ActivityRecordCachePolicy {
         guard let payload = item.payloadJSON,
               let request = try? JSONDecoder().decode(CreateActivityRecordRequest.self, from: payload)
         else { return nil }
-        let type = catalog.first(where: { $0.id == request.activityTypeId || $0.code == request.activityTypeId })
+        let type = ActivityTypeIdentity.catalogEntry(matching: request.activityTypeId, in: catalog)
         return ActivityRecordDTO(
             id: "local-\(item.idempotencyKey)",
             activityTypeId: request.activityTypeId,
@@ -90,7 +90,8 @@ public enum ActivityRecordCachePolicy {
             businessDate: businessDate,
             source: request.planItemId == nil ? "extra" : "plan",
             isBreakthrough: false,
-            version: 1
+            version: 1,
+            metricType: type?.metricType
         )
     }
 

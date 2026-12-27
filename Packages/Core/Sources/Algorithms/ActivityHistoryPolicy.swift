@@ -28,7 +28,7 @@ public enum ActivityHistoryPolicy {
         if let name = record.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
             return name
         }
-        return catalog.first(where: { $0.id == record.activityTypeId })?.name ?? "兴趣运动"
+        return ActivityTypeIdentity.catalogEntry(matching: record.activityTypeId, in: catalog)?.name ?? "兴趣运动"
     }
 
     public static func scoreCaption(value: Int?, unit: String?, metricType: String?) -> String {
@@ -36,7 +36,7 @@ public enum ActivityHistoryPolicy {
             return "已完成"
         }
         guard let value else { return "已完成" }
-        let resolvedUnit = unit?.isEmpty == false ? unit! : ""
+        let resolvedUnit = ActivityMetricDisplayPolicy.resolvedUnit(payload: unit, catalog: nil, metricType: metricType) ?? ""
         return resolvedUnit.isEmpty ? "\(value)" : "\(value) \(resolvedUnit)"
     }
 

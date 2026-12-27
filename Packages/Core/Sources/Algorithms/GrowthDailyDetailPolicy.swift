@@ -241,6 +241,7 @@ public enum GrowthDailyDetailPolicy {
                 if isBlank(next.name) { next.name = record.name }
                 if next.value == nil { next.value = record.value }
                 if isBlank(next.unit) { next.unit = record.unit }
+                if isBlank(next.metricType) { next.metricType = record.metricType }
                 if isBlank(next.completedAt) { next.completedAt = record.completedAt }
                 if next.businessDate == nil { next.businessDate = record.businessDate }
                 if isBlank(next.source) { next.source = record.source }
@@ -252,6 +253,7 @@ public enum GrowthDailyDetailPolicy {
                 if isBlank(next.activityCode) { next.activityCode = type.code }
                 if isBlank(next.name) { next.name = type.name }
                 if isBlank(next.unit) { next.unit = type.unit }
+                if isBlank(next.metricType) { next.metricType = type.metricType }
             }
             return next
         }
@@ -276,12 +278,12 @@ public enum GrowthDailyDetailPolicy {
         catalog: [ActivityTypeDTO]
     ) -> ActivityTypeDTO? {
         if let id = trimmed(activityTypeId) {
-            if let match = catalog.first(where: { $0.id == id || $0.code == id }) {
+            if let match = ActivityTypeIdentity.catalogEntry(matching: id, in: catalog) {
                 return match
             }
         }
-        if let code = trimmed(code) {
-            if let match = catalog.first(where: { $0.code == code || $0.id == code }) {
+        if let code = trimmed(code), !ActivityTypeIdentity.isSharedCustomCode(code) {
+            if let match = ActivityTypeIdentity.catalogEntry(matching: code, in: catalog) {
                 return match
             }
         }
@@ -385,6 +387,7 @@ public enum GrowthDailyDetailPolicy {
                 return true
             }
             if let itemCode = trimmed(item.code),
+               !ActivityTypeIdentity.isSharedCustomCode(itemCode),
                let activityCode = trimmed(activity.activityCode) ?? activityType?.code,
                itemCode == activityCode {
                 return true
@@ -408,10 +411,16 @@ public enum GrowthDailyDetailPolicy {
             records: records,
             totalValue: records.compactMap(\.value).reduce(0, +)
         )
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: records.first?.unit,
+            payloadMetricType: records.first?.metricType,
+            catalogUnit: type?.unit,
+            catalogMetricType: type?.metricType
+        )
         let parts = extraScoreParts(
             group: group,
-            unit: type?.unit ?? records.first?.unit,
-            metricType: type?.metricType
+            unit: display.unit,
+            metricType: display.metricType
         )
         if parts.primary == "已完成", records.allSatisfy({ $0.value == nil }) {
             return nil
@@ -437,8 +446,14 @@ public enum GrowthDailyDetailPolicy {
         unit: String?,
         metricType: String?
     ) -> (primary: String, total: String?) {
-        let resolvedUnit = (unit?.isEmpty == false ? unit : nil)
-            ?? ActivityRecordPolicy.unitLabel(metricType: metricType ?? "", unit: unit)
+        let display = ActivityMetricDisplayPolicy.resolvedDisplay(
+            payloadUnit: unit ?? group.records.first?.unit,
+            payloadMetricType: metricType ?? group.records.first?.metricType,
+            catalogUnit: group.records.first?.unit,
+            catalogMetricType: group.records.first?.metricType
+        )
+        let resolvedUnit = display.unit ?? ""
+        let metricType = display.metricType
         if metricType == MetricType.completion.rawValue {
             if group.isMerged {
                 return ("共 \(group.count) 次", nil)

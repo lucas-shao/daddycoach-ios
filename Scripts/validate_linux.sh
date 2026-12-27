@@ -95,6 +95,8 @@ required_files=(
   Packages/Core/Sources/Algorithms/OutboxStateMachine.swift
   Packages/Core/Sources/Algorithms/OutboxScheduler.swift
   Packages/Core/Sources/Algorithms/ActivityTypeIdentity.swift
+  Packages/Core/Sources/Algorithms/ActivityMetricDisplayPolicy.swift
+  Packages/Core/Tests/CoreTests/CustomActivityAndSoftDeleteTests.swift
   Packages/Core/Sources/Algorithms/OutboxStartupMigration.swift
   Packages/Core/Sources/Algorithms/PendingOutboxPolicy.swift
   Packages/Core/Tests/CoreTests/PendingSyncFixTests.swift

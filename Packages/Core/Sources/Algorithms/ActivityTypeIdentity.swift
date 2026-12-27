@@ -6,8 +6,31 @@ public enum ActivityTypeIdentity {
     public static let presetCodes: Set<String> = [
         "piano", "dance", "rope", "juggling", "math", "english", "english_daily", "reading"
     ]
+    /// 所有自定义项目共用这个 code，不能拿来当列表身份或唯一查找键。
+    public static let sharedCustomCode = "custom"
     public static let missingServerIdMessage = "项目信息还没准备好，请稍后再记"
     private static let crockford = CharacterSet(charactersIn: "0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    public static func isSharedCustomCode(_ raw: String) -> Bool {
+        normalized(raw).lowercased() == sharedCustomCode
+    }
+
+    /// 列表 / ForEach 身份：优先唯一 id；id 缺失时，只有非 custom 的预设 code 才能回退。
+    public static func listIdentity(for type: ActivityTypeDTO) -> String {
+        listIdentity(id: type.id, code: type.code, name: type.name)
+    }
+
+    public static func listIdentity(id: String, code: String, name: String) -> String {
+        let resolvedId = normalized(id)
+        if !resolvedId.isEmpty { return resolvedId }
+        let resolvedCode = normalized(code)
+        if !resolvedCode.isEmpty && !isSharedCustomCode(resolvedCode) {
+            return resolvedCode
+        }
+        let resolvedName = normalized(name)
+        if !resolvedName.isEmpty { return "custom:\(resolvedName)" }
+        return resolvedCode.isEmpty ? "custom" : resolvedCode
+    }
 
     public static func normalized(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -31,7 +54,12 @@ public enum ActivityTypeIdentity {
     ) -> ActivityTypeDTO? {
         let value = normalized(raw)
         guard !value.isEmpty else { return nil }
-        return catalog.first(where: { $0.id == value || $0.code == value })
+        if let byId = catalog.first(where: { $0.id == value }) {
+            return byId
+        }
+        // `custom` 会被多个自定义项目共用，不能按 code 取第一条。
+        guard !isSharedCustomCode(value) else { return nil }
+        return catalog.first(where: { $0.code == value })
     }
 
     /// 把路由或回退目录里的 code / 旧 ID 解析成可提交的 ULID。拿不到真实 ID 时返回 nil。
@@ -67,7 +95,27 @@ public enum ActivityTypeIdentity {
     }
 
     public static func navigationId(for type: ActivityTypeDTO) -> String {
-        isServerAssignedId(type.id) ? type.id : type.code
+        if isServerAssignedId(type.id) { return type.id }
+        let resolvedId = normalized(type.id)
+        if !resolvedId.isEmpty { return resolvedId }
+        if !isSharedCustomCode(type.code) { return type.code }
+        return listIdentity(for: type)
+    }
+
+    /// 刷新目录时保留上次已知的停用项目，避免历史记录丢失单位和度量类型。
+    public static func retainingKnownMetadata(
+        fetched: [ActivityTypeDTO],
+        previous: [ActivityTypeDTO]
+    ) -> [ActivityTypeDTO] {
+        var merged = fetched
+        var seen = Set(fetched.map { listIdentity(for: $0) })
+        for type in previous {
+            let key = listIdentity(for: type)
+            if seen.insert(key).inserted {
+                merged.append(type)
+            }
+        }
+        return merged
     }
 
     public static func displayOnlyPresets() -> [ActivityTypeDTO] {

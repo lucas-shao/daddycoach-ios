@@ -657,11 +657,21 @@ public enum ShareCardPolicy {
         case failure(ShareCardUnavailableReason)
     }
 
+    static func catalogEntry(matching raw: String, in catalog: [ShareCardCatalogType]) -> ShareCardCatalogType? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if let byId = catalog.first(where: { $0.id == value }) {
+            return byId
+        }
+        guard !ActivityTypeIdentity.isSharedCustomCode(value) else { return nil }
+        return catalog.first(where: { $0.code == value })
+    }
+
     private static func resolveType(
         for record: ShareCardRecordSnapshot,
         catalog: [ShareCardCatalogType]
     ) -> TypeResolution {
-        guard let type = catalog.first(where: { $0.id == record.activityTypeId || $0.code == record.activityTypeId }) else {
+        guard let type = catalogEntry(matching: record.activityTypeId, in: catalog) else {
             if let name = record.name, isLearningName(name) {
                 return .failure(.typeOutOfScope)
             }
@@ -711,7 +721,7 @@ public enum ShareCardPolicy {
 
     private static func isPlanItemInScope(_ item: ShareCardPlanItemSnapshot, catalog: [ShareCardCatalogType]) -> Bool {
         if ActivityVisibilityPolicy.isLearningPlanItem(code: item.code, name: item.name) { return false }
-        if let typeId = item.activityTypeId, let type = catalog.first(where: { $0.id == typeId || $0.code == typeId }) {
+        if let typeId = item.activityTypeId, let type = catalogEntry(matching: typeId, in: catalog) {
             return !isLearningType(type) && type.isActive
         }
         return isPublicNameSafe(item.name)
@@ -736,7 +746,20 @@ public enum ShareCardPolicy {
         if let typeId = plan.activityTypeId, records.contains(where: { $0.activityTypeId == typeId }) {
             return typeId
         }
-        if let type = catalog.first(where: { $0.code == plan.code || $0.name == plan.name }) {
+        if let typeId = plan.activityTypeId, let type = catalogEntry(matching: typeId, in: catalog) {
+            if records.contains(where: { $0.activityTypeId == type.id || (!type.id.isEmpty && $0.activityTypeId == type.id) }) {
+                return records.first(where: { $0.activityTypeId == type.id })?.activityTypeId ?? type.id
+            }
+            return type.id.isEmpty ? type.code : type.id
+        }
+        if !ActivityTypeIdentity.isSharedCustomCode(plan.code),
+           let type = catalog.first(where: { $0.code == plan.code }) {
+            if records.contains(where: { $0.activityTypeId == type.id || $0.activityTypeId == type.code }) {
+                return records.first(where: { $0.activityTypeId == type.id || $0.activityTypeId == type.code })?.activityTypeId
+            }
+            return type.id.isEmpty ? type.code : type.id
+        }
+        if let type = catalog.first(where: { $0.name == plan.name }) {
             if records.contains(where: { $0.activityTypeId == type.id || $0.activityTypeId == type.code }) {
                 return records.first(where: { $0.activityTypeId == type.id || $0.activityTypeId == type.code })?.activityTypeId
             }
@@ -749,7 +772,9 @@ public enum ShareCardPolicy {
         _ plan: ShareCardPlanItemSnapshot,
         catalog: [ShareCardCatalogType]
     ) -> ShareCardItem? {
-        let type = catalog.first(where: { $0.id == plan.activityTypeId || $0.code == plan.code || $0.name == plan.name })
+        let type = catalogEntry(matching: plan.activityTypeId ?? "", in: catalog)
+            ?? (!ActivityTypeIdentity.isSharedCustomCode(plan.code) ? catalog.first(where: { $0.code == plan.code }) : nil)
+            ?? catalog.first(where: { $0.name == plan.name })
         let name = type.flatMap { presetName($0) } ?? plan.name
         guard isPublicNameSafe(name) else { return nil }
         let illustration = illustration(code: type?.code ?? plan.code, iconKey: type?.iconKey ?? "", hero: false)

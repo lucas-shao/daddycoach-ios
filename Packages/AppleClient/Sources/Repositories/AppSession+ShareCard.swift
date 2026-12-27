@@ -123,7 +123,7 @@ extension AppSession {
     public func rememberOfflineShareRecord(_ request: CreateActivityRecordRequest, key: String) {
         let today = home?.businessDate ?? bootstrap?.serverBusinessDate ?? BusinessCalendar.businessDate(from: Date())
         let catalog = activityTypeCatalog.isEmpty ? activityTypes : activityTypeCatalog
-        let type = catalog.first(where: { $0.id == request.activityTypeId || $0.code == request.activityTypeId })
+        let type = ActivityTypeIdentity.catalogEntry(matching: request.activityTypeId, in: catalog)
         let record = ActivityRecordDTO(
             id: "local-\(key)",
             activityTypeId: request.activityTypeId,
@@ -134,7 +134,8 @@ extension AppSession {
             businessDate: today,
             source: request.planItemId == nil ? "extra" : "plan",
             isBreakthrough: false,
-            version: 1
+            version: 1,
+            metricType: type?.metricType
         )
         localPendingActivityRecords.removeAll { $0.id == record.id }
         localPendingActivityRecords.append(record)
