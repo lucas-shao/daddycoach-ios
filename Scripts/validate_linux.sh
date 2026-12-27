@@ -165,6 +165,10 @@ required_files=(
   Packages/AppleClient/Sources/Features/Support/LearningCopy.swift
   Packages/AppleClient/Sources/Repositories/RecordMetricsSnapshot.swift
   Packages/AppleClient/Sources/MediaAudio/ImageCropper.swift
+  Packages/Core/Sources/Algorithms/ShareCardSharePayloadPolicy.swift
+  Packages/Core/Tests/CoreTests/ShareCardSharePayloadPolicyTests.swift
+  Packages/AppleClient/Sources/Features/ShareCard/ShareCardExportService.swift
+  Packages/AppleClient/Tests/AppleClientTests/ShareCardShareItemsTests.swift
   App/DaddyCoachApp.swift
 )
 for f in "${required_files[@]}"; do
@@ -183,6 +187,18 @@ if git ls-files | grep -q '\.xcodeproj'; then
   echo "xcodeproj should not be tracked"
   exit 1
 fi
+
+echo "== single image share payload =="
+python3 - <<'PY'
+from pathlib import Path
+source = Path("Packages/AppleClient/Sources/Features/ShareCard/ShareCardExportService.swift").read_text()
+assert "activityItems: [image, provider]" not in source
+assert "activityItems: [image]" not in source
+assert source.count("ShareCardActivityItemFactory.makeController") == 2
+assert source.count("UIActivityViewController(activityItems:") == 1
+assert "activityItems: items" in source
+print("share activityItems canonical factory OK")
+PY
 
 echo "== Core tests =="
 if command -v swift >/dev/null 2>&1; then
