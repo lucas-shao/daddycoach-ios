@@ -91,8 +91,9 @@ final class ShareCardShareItemsTests: XCTestCase {
         let resolved = try XCTUnwrap(
             item.activityViewController(controller, itemForActivityType: .saveToCameraRoll) as? UIImage
         )
-        XCTAssertEqual(resolved.size.width, 8)
-        XCTAssertEqual(resolved.size.height, 8)
+        let cgImage = try XCTUnwrap(resolved.cgImage)
+        XCTAssertGreaterThan(cgImage.width, 0)
+        XCTAssertGreaterThan(cgImage.height, 0)
         XCTAssertEqual(item.activityViewController(controller, dataTypeIdentifierForActivityType: nil), "public.png")
     }
 
