@@ -102,7 +102,8 @@ public enum ActivityTypeIdentity {
         return listIdentity(for: type)
     }
 
-    /// 刷新目录时保留上次已知的停用项目，避免历史记录丢失单位和度量类型。
+    /// 刷新目录时保留上次已知、但这次服务端没返回的项目元数据，供历史记录 / 首页 / 个人最佳回退。
+    /// 真实后端 `GET /activity-types` 只返回启用项，因此缺失条目必须强制 `isActive = false`，不能按旧缓存复活。
     public static func retainingKnownMetadata(
         fetched: [ActivityTypeDTO],
         previous: [ActivityTypeDTO]
@@ -112,10 +113,17 @@ public enum ActivityTypeIdentity {
         for type in previous {
             let key = listIdentity(for: type)
             if seen.insert(key).inserted {
-                merged.append(type)
+                merged.append(inactiveRetainedCopy(type))
             }
         }
         return merged
+    }
+
+    /// 本地缓存里还在、但最新服务端目录已省略的条目：保留展示元数据，一律视为停用。
+    public static func inactiveRetainedCopy(_ type: ActivityTypeDTO) -> ActivityTypeDTO {
+        var retained = type
+        retained.isActive = false
+        return retained
     }
 
     public static func displayOnlyPresets() -> [ActivityTypeDTO] {

@@ -21,6 +21,7 @@ public final class AppSession {
     public var bootstrap: BootstrapDTO?
     public var home: HomeDTO?
     public var weeklyPlan: WeeklyPlanDTO?
+    public var weeklyPlanCache: [String: WeeklyPlanDTO] = [:]
     public var pairingError: String?
     public var isLoading = false
     public var banner: String?
@@ -332,25 +333,31 @@ public final class AppSession {
         do {
             let delivery = try await authorizedClient().send(Endpoints.weeklyPlan(weekStart: start), idempotencyKey: nil)
             if case .finished(let dto) = delivery {
-                weeklyPlan = sanitizedWeeklyPlan(dto)
+                let sanitized = sanitizedWeeklyPlan(dto)
+                weeklyPlanCache[start.iso] = sanitized
+                weeklyPlan = sanitized
             }
         } catch {
             banner = "周计划暂时读不到，草稿还在"
         }
     }
 
+    public func invalidateWeeklyPlanCache() {
+        weeklyPlan = nil
+        weeklyPlanCache.removeAll()
+    }
+
+    public func refreshCachedWeeklyPlans() async {
+        await refreshWeeklyPlan(nextWeek: false)
+        await refreshWeeklyPlan(nextWeek: true)
+    }
+
     public func refreshActivityTypes() async {
         do {
-            let delivery = try await authorizedClient().send(Endpoints.activityTypes(includeInactive: true), idempotencyKey: nil)
+            // 真实后端 GET /activity-types 只返回启用项，不依赖 includeInactive。
+            let delivery = try await authorizedClient().send(Endpoints.activityTypes(), idempotencyKey: nil)
             if case .finished(let page) = delivery {
-                let visible = ActivityVisibilityPolicy.visibleTypes(page.items)
-                let retained = ActivityTypeIdentity.retainingKnownMetadata(
-                    fetched: visible,
-                    previous: activityTypeCatalog.isEmpty ? loadCachedActivityTypeCatalog() : activityTypeCatalog
-                )
-                activityTypeCatalog = retained
-                activityTypes = retained.filter(\.isActive)
-                persistActivityTypeCatalog(retained)
+                applyFetchedActivityTypes(page.items)
             }
         } catch {
             restoreCachedActivityTypes()
@@ -1588,7 +1595,9 @@ public final class AppSession {
                 idempotencyKey: UUID().uuidString
             )
             if case .finished(let dto) = delivery {
-                weeklyPlan = sanitizedWeeklyPlan(dto)
+                let sanitized = sanitizedWeeklyPlan(dto)
+                weeklyPlanCache[weekStart.iso] = sanitized
+                weeklyPlan = sanitized
                 return nil
             }
             return "这次没有保存成功，请稍后再试"
@@ -1625,6 +1634,18 @@ public final class AppSession {
         if activityTypes.isEmpty {
             activityTypes = cached.filter(\.isActive)
         }
+    }
+
+    /// `bootstrap` 若带回目录、或 `GET /activity-types` 刷新时，都按同一规则合并：服务端未返回的旧缓存条目强制停用。
+    func applyFetchedActivityTypes(_ remote: [ActivityTypeDTO]) {
+        let visible = ActivityVisibilityPolicy.visibleTypes(remote)
+        let retained = ActivityTypeIdentity.retainingKnownMetadata(
+            fetched: visible,
+            previous: activityTypeCatalog.isEmpty ? loadCachedActivityTypeCatalog() : activityTypeCatalog
+        )
+        activityTypeCatalog = retained
+        activityTypes = retained.filter(\.isActive)
+        persistActivityTypeCatalog(retained)
     }
 
     private func persistActivityTypeCatalog(_ types: [ActivityTypeDTO]) {

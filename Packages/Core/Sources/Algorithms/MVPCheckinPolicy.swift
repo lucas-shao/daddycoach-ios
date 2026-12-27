@@ -46,8 +46,11 @@ public enum ActivityVisibilityPolicy {
         _ items: [WeeklyPlanItemDTO],
         learningEnabled: Bool = FeatureFlags.learningEnabled
     ) -> [WeeklyPlanItemDTO] {
-        guard !learningEnabled else { return items }
-        return items.filter { !isLearningPlanItem(code: $0.code, name: $0.name) }
+        let activeItems = items.filter {
+            PlanItemListPolicy.normalizedStatus($0.status) != PlanItemStatus.removed.rawValue
+        }
+        guard !learningEnabled else { return activeItems }
+        return activeItems.filter { !isLearningPlanItem(code: $0.code, name: $0.name) }
     }
 
     public static func visibleCheckInItems(

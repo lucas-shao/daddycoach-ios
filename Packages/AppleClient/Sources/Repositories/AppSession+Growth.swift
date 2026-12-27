@@ -98,8 +98,8 @@ extension AppSession {
 
     private func refreshManagedActivitySurfaces() async {
         await refreshActivityTypes()
-        await refreshWeeklyPlan(nextWeek: false)
-        await refreshWeeklyPlan(nextWeek: true)
+        invalidateWeeklyPlanCache()
+        await refreshCachedWeeklyPlans()
         await refreshHome()
     }
 

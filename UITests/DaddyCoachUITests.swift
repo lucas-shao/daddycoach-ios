@@ -446,6 +446,56 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["一次最多"].exists)
     }
 
+    func testSoftDeletedPianoStaysHiddenFromPickersAndNextWeekPlanAfterReload() {
+        let app = launchFixture("piano-soft-deleted")
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["20 分钟"].waitForExistence(timeout: 4))
+
+        let extra = app.buttons["home.extraPractice"]
+        XCTAssertTrue(extra.waitForExistence(timeout: 4) || app.buttons["额外加练，记录计划外的活动"].waitForExistence(timeout: 2))
+        (extra.exists ? extra : app.buttons["额外加练，记录计划外的活动"]).tap()
+        XCTAssertTrue(app.staticTexts["记一下 · 兴趣与运动"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["跳绳"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["钢琴"].exists)
+        XCTAssertFalse(app.buttons["record.picker.01PIANO0000000000000000001"].exists)
+
+        (app.buttons["＋ 我的项目"].exists ? app.buttons["＋ 我的项目"] : app.buttons["+ 我的项目"]).tap()
+        XCTAssertTrue(app.staticTexts["我的项目"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["跳绳"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["钢琴"].exists)
+        XCTAssertFalse(app.buttons["activity.manage.delete.钢琴"].exists)
+
+        if app.navigationBars.buttons.element(boundBy: 0).waitForExistence(timeout: 3) {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        } else if app.buttons["返回"].waitForExistence(timeout: 2) {
+            app.buttons["返回"].tap()
+        }
+        if app.navigationBars.buttons.element(boundBy: 0).waitForExistence(timeout: 3) {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        } else if app.buttons["返回"].waitForExistence(timeout: 2) {
+            app.buttons["返回"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+
+        openWeeklyPlan(app)
+        XCTAssertTrue(app.buttons["周一  12.28"].waitForExistence(timeout: 6) || app.staticTexts["周一  12.28"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["可添加项目"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["跳绳"].waitForExistence(timeout: 4) || app.buttons["英语"].exists)
+        XCTAssertFalse(app.buttons["钢琴"].exists)
+        XCTAssertFalse(app.staticTexts["钢琴"].exists)
+
+        app.buttons["返回"].tap()
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+        openGrowth(app)
+        if app.buttons["growth.segment.personalBest"].waitForExistence(timeout: 4) {
+            app.buttons["growth.segment.personalBest"].tap()
+        } else {
+            app.buttons["个人最佳"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["单次最长"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["钢琴"].exists)
+    }
+
     func testHomeAllCompleteKeepsSingleGenerateTodayCardButton() {
         let app = launchFixture("home-complete")
         XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
