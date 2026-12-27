@@ -65,6 +65,8 @@ public enum HomeV6Policy {
     public static let greetingLabel = "爸爸今天想对你说"
     public static let quoteTitle = "今天的一句话"
     public static let weekTitle = "本周坚持"
+    public static let weekDayLabels = ["一", "二", "三", "四", "五", "六", "日"]
+    public static let showsBottomGenerateTodayCard = false
     public static let editSuccessCopy = "已改好啦"
     public static let pendingEditCopy = "这条还在等待同步，同步后再修改"
     public static let saveFailedCopy = "没保存成功，再试一次吧"
@@ -195,6 +197,24 @@ public enum HomeV6Policy {
 
     public static func showsShareEntry(hasValidRecord: Bool) -> Bool {
         hasValidRecord
+    }
+
+    public static func generateTodayCardButtonCount(hasValidRecord: Bool, allCompletePromptVisible: Bool) -> Int {
+        var count = showsShareEntry(hasValidRecord: hasValidRecord) ? 1 : 0
+        if allCompletePromptVisible && showsBottomGenerateTodayCard {
+            count += 1
+        }
+        return count
+    }
+
+    public static func weekColumnSpacing(innerWidth: Double) -> Double {
+        if innerWidth < 420 { return 6 }
+        if innerWidth < 500 { return 8 }
+        return 12
+    }
+
+    public static func weekColumnMinWidth(innerWidth: Double) -> Double {
+        innerWidth < 420 ? 28 : 32
     }
 
     public static func showsAllCompletePrompt(planned: Int, completed: Int) -> Bool {

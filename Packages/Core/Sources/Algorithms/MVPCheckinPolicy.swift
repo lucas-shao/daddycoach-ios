@@ -81,6 +81,7 @@ public enum ActivityVisibilityPolicy {
 
 public enum RecordPresentationPolicy {
     public static let emptyTodayCopy = "今天还没记录，挑一项开始吧"
+    public static let showsTodayRecordsOnPicker = false
     public static let firstRecordCopy = "还没有记录，第一次就是纪录"
     public static let historyEntryTitle = "兴趣运动（近 30 天）"
     public static let reselectAfterInvalidPlan = "有项目已经不能用了，请重新选择后再保存"

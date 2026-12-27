@@ -10,6 +10,7 @@ public enum PersonalBestPolicy {
     public static let countMetricLabel = "一次最多"
     public static let durationMetricLabel = "单次最长"
     public static let allTypesFilterId = ""
+    public static let cardsAreDisplayOnly = true
 
     public static func hasRecord(_ item: PersonalBestItemDTO) -> Bool {
         item.bestValue != nil
@@ -40,7 +41,7 @@ public enum PersonalBestPolicy {
     public static func achievedCaption(_ achievedAt: String?) -> String {
         guard let achievedAt, !achievedAt.isEmpty else { return "还没有达成时间" }
         if let date = achievedDate(achievedAt) {
-            return "\(date.month) 月 \(date.day) 日 达到"
+            return "\(date.year) 年 \(date.month) 月 \(date.day) 日 达到"
         }
         return "\(GrowthDailyDetailPolicy.dateTimeCaption(achievedAt)) 达到"
     }

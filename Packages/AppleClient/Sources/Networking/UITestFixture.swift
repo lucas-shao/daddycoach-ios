@@ -49,7 +49,8 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         if scenario == UITestLaunchPolicy.homeV6
             || scenario == UITestLaunchPolicy.homeEdit
             || scenario == UITestLaunchPolicy.homeLatestNote
-            || scenario == UITestLaunchPolicy.growthV1 {
+            || scenario == UITestLaunchPolicy.growthV1
+            || scenario == UITestLaunchPolicy.homeComplete {
             records = [
                 recordDict(id: "r-en", type: UITestFixture.englishId, name: "英语", value: 20, unit: "分钟", at: "2026-12-26T18:10:00+08:00", source: "plan", breakthrough: false),
                 recordDict(id: "r-pn", type: UITestFixture.pianoId, name: "钢琴", value: 25, unit: "分钟", at: "2026-12-26T18:20:00+08:00", source: "plan", breakthrough: false),
@@ -59,6 +60,9 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         }
         if scenario == UITestLaunchPolicy.homeEdit {
             records.append(recordDict(id: "r-en-2", type: UITestFixture.englishId, name: "英语", value: 15, unit: "分钟", at: "2026-12-26T19:30:00+08:00", source: "plan", breakthrough: false))
+        }
+        if scenario == UITestLaunchPolicy.homeComplete {
+            records.append(recordDict(id: "r-rd", type: UITestFixture.readingId, name: "阅读", value: 18, unit: "分钟", at: "2026-12-26T18:40:00+08:00", source: "plan", breakthrough: false))
         }
         if scenario == UITestLaunchPolicy.growthV1 || scenario == UITestLaunchPolicy.homeLatestNote {
             records.append(contentsOf: [
@@ -123,7 +127,7 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
             return wrap(weeklyPlanJSON(weekStart: weekStart(from: path), version: weeklyVersion, requestBody: nil))
         }
         if path.contains("/activity-records") && request.method == "POST" {
-            return wrap(activityRecordJSON)
+            return wrap(createdRecordJSON(body: request.body))
         }
         if path.contains("/activity-records/") && request.method == "PATCH" {
             return wrap(patchedRecordJSON(path: path, body: request.body))
@@ -196,13 +200,15 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
         if scenario == UITestLaunchPolicy.homeV6
             || scenario == UITestLaunchPolicy.homeEdit
             || scenario == UITestLaunchPolicy.homeLatestNote
-            || scenario == UITestLaunchPolicy.growthV1 {
+            || scenario == UITestLaunchPolicy.growthV1
+            || scenario == UITestLaunchPolicy.homeComplete {
             let englishStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.englishId }) ? "completed" : "pending"
             let readingStatus = records.contains(where: { ($0["activityTypeId"] as? String) == UITestFixture.readingId }) ? "completed" : "pending"
             let completed = [englishStatus, readingStatus, "completed", "completed"].filter { $0 == "completed" }.count
             let latest = latestDadTextNoteJSON
+            let checkInStatus = completed == 4 ? "completed" : "partial"
             return """
-            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"savedAt":"2026-12-25T21:10:00+08:00","version":1},"latestDadTextNote":\(latest),"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"\(englishStatus)","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"\(readingStatus)","explained":false,"completedLater":false},{"planItemId":"p-pn","activityTypeId":"\(UITestFixture.pianoId)","code":"piano","name":"钢琴","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rp","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"partial","plannedCount":4,"completedCount":\(completed),"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
+            {"businessDate":"2026-12-26","greeting":{"date":"2026-12-26","greetingText":"每一次坚持都值得开心","quoteText":"学而时习之，不亦说乎。","quoteAuthor":"孔子","funnyTwist":"今天学、过两天再练，知识会更愿意留下来。","source":"FALLBACK_BANK"},"dadNote":{"id":"n-ui","targetDate":"2026-12-25","contentType":"TEXT","content":"不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！","hasAudio":true,"audioMediaId":"m-ui","durationSec":6,"transcriptAvailable":false,"transcript":null,"readAt":null,"playedAt":null,"savedAt":"2026-12-25T21:10:00+08:00","version":1},"latestDadTextNote":\(latest),"plan":{"state":"planned","items":[{"planItemId":"p-en","activityTypeId":"\(UITestFixture.englishId)","code":"english_daily","name":"英语","status":"\(englishStatus)","explained":false,"completedLater":false},{"planItemId":"p-rd","activityTypeId":"\(UITestFixture.readingId)","code":"reading","name":"阅读","status":"\(readingStatus)","explained":false,"completedLater":false},{"planItemId":"p-pn","activityTypeId":"\(UITestFixture.pianoId)","code":"piano","name":"钢琴","status":"completed","explained":false,"completedLater":false},{"planItemId":"p-rp","activityTypeId":"\(UITestFixture.ropeId)","code":"rope","name":"跳绳","status":"completed","explained":false,"completedLater":false}],"mandatory":[],"optional":[]},"checkIn":{"status":"\(checkInStatus)","plannedCount":4,"completedCount":\(completed),"checkedInAt":null,"streakDays":5,"version":1},"optionalAssignment":null,"incompleteReasons":[]}
             """
         }
         if scenario == UITestLaunchPolicy.homeNoLatestNote || scenario == UITestLaunchPolicy.growthVoiceOnlyNote {
@@ -363,6 +369,35 @@ final class UITestTransport: HTTPTransport, @unchecked Sendable {
     private var activityRecordJSON: String {
         """
         {"record":{"id":"r-ui","activityTypeId":"\(UITestFixture.englishId)","name":"英语","value":20,"unit":"分钟","completedAt":"2026-12-26T18:00:00+08:00","businessDate":"2026-12-26","source":"plan","isBreakthrough":false,"version":1},"personalBest":null,"pbOutcome":"normal","breakthroughEvent":null,"checkIn":{"status":"partial","plannedCount":2,"completedCount":1,"checkedInAt":null,"streakDays":1,"version":2},"affectedTasks":null,"celebration":null}
+        """
+    }
+
+    private func createdRecordJSON(body: Data?) -> String {
+        var activityTypeId = UITestFixture.englishId
+        var value = 20
+        var source = "plan"
+        if let body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+            activityTypeId = (json["activityTypeId"] as? String) ?? activityTypeId
+            value = (json["value"] as? Int) ?? value
+            source = (json["source"] as? String) ?? source
+        }
+        let catalog = catalogName(activityTypeId)
+        let id = "r-created-\(records.count + 1)"
+        let item = recordDict(
+            id: id,
+            type: activityTypeId,
+            name: catalog.name,
+            value: value,
+            unit: catalog.code == "rope" || catalog.code == "juggling" ? "个" : "分钟",
+            at: "2026-12-26T20:00:00+08:00",
+            source: source,
+            breakthrough: false
+        )
+        lock.lock()
+        records.append(item)
+        lock.unlock()
+        return """
+        {"record":\(recordJSON(item)),"personalBest":null,"pbOutcome":"normal","breakthroughEvent":null,"checkIn":{"status":"partial","plannedCount":4,"completedCount":3,"checkedInAt":null,"streakDays":5,"version":2},"affectedTasks":null,"celebration":null}
         """
     }
 

@@ -89,7 +89,15 @@ extension AppSession {
             return
         }
         homeEditOpenedOn = today
-        overlay = .homeRecordEdit(recordId: record.id)
+        overlay = nil
+        navigate(.recordActivityEdit(recordId: record.id))
+    }
+
+    private func dismissHomeRecordEdit() {
+        overlay = nil
+        if case .recordActivityEdit = path.last {
+            path.removeLast()
+        }
     }
 
     public func homeRecord(id: String) -> ActivityRecordDTO? {
@@ -110,7 +118,7 @@ extension AppSession {
             today: opened,
             now: BusinessCalendar.startOfDay(opened)
         ) else {
-            overlay = nil
+            dismissHomeRecordEdit()
             banner = HomeV6Policy.dateRolledCopy
             await refreshHome()
             return (HomeV6Policy.dateRolledCopy, nil)
@@ -127,10 +135,12 @@ extension AppSession {
             if case .finished(let response) = delivery {
                 persistActivityRecordMutation(response.record)
                 await invalidateBreakthroughCache(activityTypeId: record.activityTypeId)
-                overlay = nil
+                dismissHomeRecordEdit()
                 celebration = nil
                 await refreshHome()
+                await refreshTodayActivityRecords()
                 await refreshBreakthroughEvents(activityTypeId: record.activityTypeId)
+                _ = try? await loadPersonalBests()
                 refreshPlanCompletePrompt()
                 await showRecordToast(HomeV6Policy.editSuccessCopy)
                 return (nil, nil)
@@ -155,7 +165,7 @@ extension AppSession {
             today: opened,
             now: BusinessCalendar.startOfDay(opened)
         ) else {
-            overlay = nil
+            dismissHomeRecordEdit()
             banner = HomeV6Policy.dateRolledCopy
             await refreshHome()
             return HomeV6Policy.dateRolledCopy
@@ -171,10 +181,12 @@ extension AppSession {
             if case .finished = delivery {
                 persistActivityRecordDeletion(id: record.id, businessDate: record.businessDate)
                 await invalidateBreakthroughCache(activityTypeId: record.activityTypeId)
-                overlay = nil
+                dismissHomeRecordEdit()
                 celebration = nil
                 await refreshHome()
+                await refreshTodayActivityRecords()
                 await refreshBreakthroughEvents(activityTypeId: record.activityTypeId)
+                _ = try? await loadPersonalBests()
                 refreshPlanCompletePrompt()
                 return nil
             }

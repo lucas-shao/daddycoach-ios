@@ -85,56 +85,53 @@ public struct PersonalBestView: View {
 
     private func bestCard(_ item: PersonalBestItemDTO) -> some View {
         let type = catalog.first(where: { $0.id == item.activityTypeId })
-        return Button {
-            session.navigate(.personalBestHistory(activityTypeId: item.activityTypeId))
-        } label: {
-            DCCard {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top) {
-                        ActivityGlyph(code: type?.code ?? "", iconKey: type?.iconKey ?? "", symbolSize: 28)
-                            .frame(width: 72, height: 72)
-                            .background(DesignTokens.ColorToken.paperSoft)
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.name)
-                                .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(DesignTokens.ColorToken.ink)
-                            Text(PersonalBestPolicy.metricLabel(metricType: type?.metricType))
-                                .font(.system(size: 16))
-                                .foregroundStyle(Color(red: 138 / 255, green: 144 / 255, blue: 160 / 255))
-                        }
-                        Spacer()
-                        Text(PersonalBestPolicy.badgeTitle)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color(red: 194 / 255, green: 65 / 255, blue: 12 / 255))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color(red: 255 / 255, green: 247 / 255, blue: 237 / 255))
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule().stroke(Color(red: 245 / 255, green: 213 / 255, blue: 181 / 255), lineWidth: 1)
-                            )
-                    }
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(item.bestValue ?? 0)")
-                            .font(.system(size: 84, weight: .bold))
+        return DCCard {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top) {
+                    ActivityGlyph(code: type?.code ?? "", iconKey: type?.iconKey ?? "", symbolSize: 28)
+                        .frame(width: 72, height: 72)
+                        .background(DesignTokens.ColorToken.paperSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.name)
+                            .font(.system(size: 26, weight: .bold))
                             .foregroundStyle(DesignTokens.ColorToken.ink)
-                        Text(item.unit ?? type?.unit ?? "")
-                            .font(.system(size: 26, weight: .semibold))
-                            .foregroundStyle(DesignTokens.ColorToken.ink)
+                        Text(PersonalBestPolicy.metricLabel(metricType: type?.metricType))
+                            .font(.system(size: 16))
+                            .foregroundStyle(Color(red: 138 / 255, green: 144 / 255, blue: 160 / 255))
                     }
-                    HStack(spacing: 8) {
-                        Image(systemName: "calendar")
-                        Text(PersonalBestPolicy.achievedCaption(item.achievedAt))
-                    }
-                    .font(.system(size: 18))
-                    .foregroundStyle(Color(red: 102 / 255, green: 111 / 255, blue: 128 / 255))
+                    Spacer()
+                    Text(PersonalBestPolicy.badgeTitle)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color(red: 194 / 255, green: 65 / 255, blue: 12 / 255))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(red: 255 / 255, green: 247 / 255, blue: 237 / 255))
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule().stroke(Color(red: 245 / 255, green: 213 / 255, blue: 181 / 255), lineWidth: 1)
+                        )
                 }
-                .frame(maxWidth: .infinity, minHeight: 220, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(item.bestValue ?? 0)")
+                        .font(.system(size: 84, weight: .bold))
+                        .foregroundStyle(DesignTokens.ColorToken.ink)
+                    Text(item.unit ?? type?.unit ?? "")
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(DesignTokens.ColorToken.ink)
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: "calendar")
+                    Text(PersonalBestPolicy.achievedCaption(item.achievedAt))
+                }
+                .font(.system(size: 18))
+                .foregroundStyle(Color(red: 102 / 255, green: 111 / 255, blue: 128 / 255))
             }
+            .frame(maxWidth: .infinity, minHeight: 220, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("growth.personalBest.\(item.name)")
+        .allowsHitTesting(!PersonalBestPolicy.cardsAreDisplayOnly)
     }
 
     private func reload() async {

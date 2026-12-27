@@ -78,6 +78,7 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.goRecord.阅读"].exists)
         XCTAssertTrue(app.buttons["home.edit.英语"].exists)
         XCTAssertTrue(app.staticTexts["本周坚持"].exists)
+        assertWeekdayLabelsVisible(app)
         XCTAssertTrue(app.staticTexts["今天没来得及完成？写句原因告诉爸爸"].exists)
         XCTAssertTrue(app.staticTexts["不错不错，昨天跳绳和钢琴都很认真，今天也继续加油呀！"].exists)
         XCTAssertFalse(app.staticTexts["0/0"].exists)
@@ -97,29 +98,33 @@ final class DaddyCoachUITests: XCTestCase {
             : app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "的英语记录")).firstMatch
         XCTAssertTrue(subEdit.waitForExistence(timeout: 4))
         subEdit.tap()
-        XCTAssertTrue(
-            app.staticTexts["修改今日记录 · 英语"].waitForExistence(timeout: 4)
-                || app.staticTexts["home.recordEdit.title"].waitForExistence(timeout: 2)
-                || app.textFields["home.recordEdit.value"].waitForExistence(timeout: 2)
-        )
-        XCTAssertTrue(app.textFields["home.recordEdit.value"].exists || app.textFields["这次的成绩"].exists)
-        if app.buttons["home.recordEdit.cancel"].exists {
-            app.buttons["home.recordEdit.cancel"].tap()
-        } else {
-            app.buttons["取消"].tap()
+        XCTAssertTrue(app.otherElements["record.edit.page"].waitForExistence(timeout: 4) || app.staticTexts["改一下这次记下的成绩"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["record.value"].waitForExistence(timeout: 3) || app.staticTexts["20"].exists)
+        XCTAssertFalse(app.staticTexts["修改今日记录 · 英语"].exists)
+        XCTAssertFalse(app.textFields["home.recordEdit.value"].exists)
+        if app.navigationBars.buttons.element(boundBy: 0).waitForExistence(timeout: 2) {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
         }
 
         XCTAssertTrue(app.buttons["home.edit.钢琴"].waitForExistence(timeout: 4))
         app.buttons["home.edit.钢琴"].tap()
-        XCTAssertTrue(app.staticTexts["修改今日记录 · 钢琴"].waitForExistence(timeout: 4))
-        let field = app.textFields["home.recordEdit.value"].exists ? app.textFields["home.recordEdit.value"] : app.textFields["这次的成绩"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
-        field.tap()
-        field.clearAndType("30")
-        XCTAssertTrue(app.buttons["保存修改"].exists)
-        app.buttons["保存修改"].tap()
+        XCTAssertTrue(app.otherElements["record.edit.page"].waitForExistence(timeout: 4) || app.staticTexts["改一下这次记下的成绩"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["25"].waitForExistence(timeout: 3) || app.staticTexts["record.value"].waitForExistence(timeout: 1))
+        XCTAssertFalse(app.staticTexts["修改今日记录 · 钢琴"].exists)
+        XCTAssertTrue(app.buttons["record.key.delete"].waitForExistence(timeout: 3) || app.buttons["delete.left"].exists)
+        if app.buttons["record.key.delete"].exists {
+            app.buttons["record.key.delete"].tap()
+            app.buttons["record.key.delete"].tap()
+        }
+        app.buttons["record.key.3"].tap()
+        app.buttons["record.key.0"].tap()
+        XCTAssertTrue(app.buttons["保存修改"].exists || app.buttons["record.edit.save"].exists)
+        (app.buttons["record.edit.save"].exists ? app.buttons["record.edit.save"] : app.buttons["保存修改"]).tap()
         XCTAssertTrue(app.staticTexts["已改好啦"].waitForExistence(timeout: 4) || app.staticTexts["30 分钟"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["30 分钟"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["今日 2 次"].exists)
         XCTAssertFalse(app.staticTexts["生成打卡图"].exists)
+        XCTAssertFalse(app.staticTexts["修改今日记录 · 钢琴"].exists)
     }
 
     func testHomeIncompleteReasonFreeTextAndEcho() {
@@ -260,8 +265,44 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["跳绳"].exists)
         XCTAssertTrue(app.staticTexts["一次最多"].exists)
         XCTAssertTrue(app.staticTexts["单次最长"].exists)
+        XCTAssertTrue(app.staticTexts["2026 年 12 月 25 日 达到"].waitForExistence(timeout: 4) || app.staticTexts["2026 年 12 月 26 日 达到"].exists)
+        XCTAssertFalse(app.staticTexts["12 月 25 日 达到"].exists)
         XCTAssertFalse(app.buttons["全部突破记录"].exists)
         XCTAssertFalse(app.staticTexts["兴趣运动"].exists)
+        let ropeCard = app.otherElements["growth.personalBest.跳绳"]
+        if ropeCard.waitForExistence(timeout: 3) {
+            ropeCard.tap()
+        } else {
+            app.staticTexts["跳绳"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["个人最佳"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["突破记录"].exists)
+        XCTAssertTrue(app.staticTexts["只和自己比，每一次进步都值得开心"].exists)
+    }
+
+    func testHomeWeekdayLabelsStayVisibleAndExtraPickerHidesTodayRecords() {
+        let app = launchFixture("home-v6")
+        XCTAssertTrue(app.staticTexts["本周坚持"].waitForExistence(timeout: 6))
+        assertWeekdayLabelsVisible(app)
+
+        let extra = app.buttons["home.extraPractice"]
+        XCTAssertTrue(extra.waitForExistence(timeout: 4) || app.buttons["额外加练，记录计划外的活动"].waitForExistence(timeout: 2))
+        (extra.exists ? extra : app.buttons["额外加练，记录计划外的活动"]).tap()
+        XCTAssertTrue(app.staticTexts["记一下 · 兴趣与运动"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["＋ 我的项目"].exists || app.buttons["+ 我的项目"].exists)
+        XCTAssertFalse(app.staticTexts["今天已记录"].exists)
+        XCTAssertFalse(app.buttons["改一下"].exists)
+        XCTAssertFalse(app.buttons["打卡图"].exists)
+        XCTAssertFalse(app.staticTexts["打卡图"].exists)
+    }
+
+    func testHomeAllCompleteKeepsSingleGenerateTodayCardButton() {
+        let app = launchFixture("home-complete")
+        XCTAssertTrue(app.staticTexts["今日打卡"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["已完成 4/4 项"].waitForExistence(timeout: 4) || app.staticTexts["4/4"].waitForExistence(timeout: 2))
+        let generateButtons = app.buttons.matching(NSPredicate(format: "label == %@", "生成今日打卡图"))
+        XCTAssertEqual(generateButtons.count, 1)
+        XCTAssertTrue(app.buttons["home.shareToday"].exists || generateButtons.firstMatch.exists)
     }
 
     func testHomeLatestDadNoteOpensGrowthCalendarOnThatDate() {
@@ -326,6 +367,18 @@ final class DaddyCoachUITests: XCTestCase {
 
         restored.tap()
         XCTAssertTrue(waitForSwitch(restored, value: "0"))
+    }
+
+    private func assertWeekdayLabelsVisible(_ app: XCUIApplication) {
+        for label in ["一", "二", "三", "四", "五", "六", "日"] {
+            let identified = app.staticTexts["home.week.\(label)"]
+            let fallback = app.staticTexts[label]
+            let target = identified.waitForExistence(timeout: 3) ? identified : fallback
+            XCTAssertTrue(target.exists, "weekday \(label) should be visible")
+            XCTAssertGreaterThan(target.frame.width, 8, "weekday \(label) width")
+            XCTAssertGreaterThan(target.frame.height, 8, "weekday \(label) height")
+            XCTAssertTrue(app.windows.firstMatch.frame.intersects(target.frame), "weekday \(label) should stay on screen")
+        }
     }
 
     private func launchFixture(_ scenario: String) -> XCUIApplication {

@@ -130,7 +130,7 @@ public struct HomeView: View {
             companionCard(sideBySide: false)
                 .frame(maxHeight: .infinity)
             weekPersistCard
-                .frame(height: 148)
+                .frame(minHeight: 132)
         }
     }
 
@@ -257,37 +257,59 @@ public struct HomeView: View {
         let dots = HomeV6Policy.weekDots(today: today, days: session.weekCheckInDays)
         let count = HomeV6Policy.weekCheckedInCount(dots)
         return DCCard {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(HomeV6Policy.weekTitle)
-                        .font(.system(size: 22, weight: .semibold))
-                    Text(HomeV6Policy.weekEncouragement(checkedInDays: count))
-                        .font(.system(size: 17))
-                        .foregroundStyle(DesignTokens.ColorToken.secondary)
-                }
-                Spacer()
-                HStack(spacing: 14) {
-                    ForEach(dots, id: \.date.iso) { dot in
-                        VStack(spacing: 8) {
-                            Text(dot.weekdayLabel)
-                                .font(.system(size: 15, weight: dot.isToday ? .bold : .regular))
-                                .foregroundStyle(dot.isToday ? DesignTokens.ColorToken.amberInk : DesignTokens.ColorToken.secondary)
-                            ZStack {
-                                Circle()
-                                    .fill(dotFill(dot))
-                                    .frame(width: 34, height: 34)
-                                if dot.checkedIn {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(dot.isToday ? .white : DesignTokens.ColorToken.choiceStrong)
+            GeometryReader { geo in
+                let spacing = CGFloat(HomeV6Policy.weekColumnSpacing(innerWidth: Double(geo.size.width)))
+                let columnWidth = CGFloat(HomeV6Policy.weekColumnMinWidth(innerWidth: Double(geo.size.width)))
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(HomeV6Policy.weekTitle)
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(DesignTokens.ColorToken.ink)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(HomeV6Policy.weekEncouragement(checkedInDays: count))
+                            .font(.system(size: 17))
+                            .foregroundStyle(DesignTokens.ColorToken.ink)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(0)
+
+                    HStack(alignment: .center, spacing: spacing) {
+                        ForEach(dots, id: \.date.iso) { dot in
+                            VStack(spacing: 6) {
+                                Text(dot.weekdayLabel)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(dot.isToday ? DesignTokens.ColorToken.amberInk : DesignTokens.ColorToken.ink)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(1)
+                                    .fixedSize(horizontal: true, vertical: true)
+                                    .frame(minWidth: columnWidth, minHeight: 18)
+                                    .accessibilityIdentifier("home.week.\(dot.weekdayLabel)")
+                                ZStack {
+                                    Circle()
+                                        .fill(dotFill(dot))
+                                        .frame(width: 32, height: 32)
+                                    if dot.checkedIn {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(dot.isToday ? .white : DesignTokens.ColorToken.choiceStrong)
+                                    }
                                 }
                             }
+                            .frame(width: columnWidth)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityHint(weekDotLabel(dot))
                         }
-                        .accessibilityLabel(weekDotLabel(dot))
                     }
+                    .layoutPriority(1)
+                    .fixedSize(horizontal: true, vertical: true)
                 }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minHeight: 78)
         }
         .accessibilityIdentifier("home.weekPersist")
         .allowsHitTesting(false)
@@ -451,15 +473,6 @@ public struct HomeView: View {
                     .font(DesignTokens.FontToken.body)
                     .foregroundStyle(DesignTokens.ColorToken.choiceStrong)
             }
-            Button(HomeV6Policy.generateTodayCard) {
-                session.markPlanCompletePromptSeen(for: session.home?.businessDate ?? BusinessCalendar.businessDate(from: Date()))
-                if let date = session.home?.businessDate {
-                    session.presentDailyShareCard(date: date, records: session.mergedTodayRecords())
-                }
-            }
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(DesignTokens.ColorToken.shareInk)
-            .dcMinTouch()
         }
         .padding(.top, 8)
     }

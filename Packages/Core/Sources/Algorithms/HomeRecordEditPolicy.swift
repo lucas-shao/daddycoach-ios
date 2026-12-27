@@ -10,6 +10,8 @@ public enum HomeRecordEditAction: Equatable, Sendable {
 
 public enum HomeRecordEditPolicy {
     public static let sheetTitlePrefix = "修改今日记录"
+    public static let opensRecordPage = true
+    public static let recordPageSaveTitle = "保存修改"
     public static let saveTitle = "保存修改"
     public static let cancelTitle = "取消"
     public static let deleteTitle = "删除这条记录"

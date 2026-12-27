@@ -106,6 +106,8 @@ public struct RootView: View {
             RecordPickerView(session: session)
         case .recordActivity(let activityTypeId, let planItemId, let source):
             RecordActivityView(session: session, activityTypeId: activityTypeId, planItemId: planItemId, source: source)
+        case .recordActivityEdit(let recordId):
+            RecordActivityView(session: session, activityTypeId: "", planItemId: nil, source: .plan, editingRecordId: recordId)
         case .mathEntry:
             guardedLearning { MathEntryView(session: session) }
         case .mathTutor(let sessionId):
@@ -145,10 +147,8 @@ public struct RootView: View {
         switch route {
         case .incompleteReason(let scope):
             IncompleteReasonView(session: session, scope: scope)
-        case .homeRecordEdit(let recordId):
-            HomeRecordEditSheet(session: session, recordId: recordId)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+        case .homeRecordEdit:
+            Color.clear.onAppear { session.overlay = nil }
         case .celebration, .checkInCelebration:
             CelebrationView(session: session)
         case .mathSwitchConfirm:
@@ -208,7 +208,7 @@ extension OverlayRoute: Identifiable {
     public var id: String {
         switch self {
         case .incompleteReason: return "reason"
-        case .homeRecordEdit(let recordId): return "home-edit-\(recordId)"
+        case .homeRecordEdit: return "home-edit"
         case .celebration(let id): return "pb-\(id)"
         case .checkInCelebration: return "checkin"
         case .mathSwitchConfirm: return "switch"
