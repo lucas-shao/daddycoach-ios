@@ -45,7 +45,6 @@ public struct IncompleteReasonView: View {
                         .font(DesignTokens.FontToken.caption)
                         .foregroundStyle(DesignTokens.ColorToken.secondary)
                     flexibleChips
-                    tagRow
                     VStack(alignment: .leading, spacing: 8) {
                         Text("也可以自己写一句")
                             .font(DesignTokens.FontToken.caption)
@@ -66,7 +65,6 @@ public struct IncompleteReasonView: View {
                                 .foregroundStyle(DesignTokens.ColorToken.amberInk)
                         }
                     }
-                    voiceSection
                     DCButton("告诉爸爸", kind: .dad, enabled: canSend) {
                         Task { await session.submitIncompleteReason(tag: session.incompleteDraftTag, scope: .allRemaining) }
                     }
@@ -100,66 +98,6 @@ public struct IncompleteReasonView: View {
                 selectedQuick = option
                 session.incompleteDraftTranscript = option
                 session.incompleteDraftTag = IncompleteReasonPolicy.mappedTag(forQuickOption: option)
-            }
-        }
-    }
-
-    private var tagRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("不方便说话？选一个")
-                .font(DesignTokens.FontToken.caption)
-            HStack {
-                ForEach([ReasonTag.lateClass, .lotsOfHomework, .tired], id: \.self) { tag in
-                    Button(tag.label) {
-                        session.incompleteDraftTag = session.incompleteDraftTag == tag ? nil : tag
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 40)
-                    .background(session.incompleteDraftTag == tag ? DesignTokens.ColorToken.amberFill : DesignTokens.ColorToken.surface)
-                    .clipShape(Capsule())
-                    .overlay(
-                        Capsule().stroke(session.incompleteDraftTag == tag ? DesignTokens.ColorToken.dad : DesignTokens.ColorToken.stroke, lineWidth: 1)
-                    )
-                }
-            }
-        }
-    }
-
-    private var voiceSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("也可以说一句，语音是可选的")
-                .font(DesignTokens.FontToken.caption)
-                .foregroundStyle(DesignTokens.ColorToken.secondary)
-            HStack(spacing: 16) {
-                Button {
-                    Task {
-                        if session.isRecordingReason {
-                            session.stopReasonRecording()
-                        } else {
-                            await session.startReasonRecording()
-                        }
-                    }
-                } label: {
-                    Image(systemName: session.isRecordingReason ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 28))
-                        .foregroundStyle(.white)
-                        .frame(width: 64, height: 64)
-                        .background(DesignTokens.ColorToken.honey)
-                        .clipShape(Circle())
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.isRecordingReason ? "正在听你说" : "点一下，说一句")
-                    Text("最长 30 秒")
-                        .font(DesignTokens.FontToken.caption)
-                        .foregroundStyle(DesignTokens.ColorToken.secondary)
-                }
-            }
-            if session.incompleteVoicePath != nil {
-                HStack {
-                    Button("回听") { session.playReasonPreview() }
-                    Button("重录") { Task { await session.startReasonRecording() } }
-                    Button("转成文字") { Task { await session.transcribeReason() } }
-                }
             }
         }
     }
@@ -201,6 +139,7 @@ private struct FlexibleChipRow: View {
                     .overlay(
                         Capsule().stroke(selected == option ? DesignTokens.ColorToken.dad : DesignTokens.ColorToken.stroke, lineWidth: 1)
                     )
+                    .accessibilityIdentifier("reason.quick.\(option)")
             }
         }
     }

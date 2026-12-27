@@ -25,6 +25,28 @@ final class HomeLoopPolicyTests: XCTestCase {
         XCTAssertEqual(IncompleteReasonPolicy.successCopy(serverMessage: "  "), ProductCopy.incompleteReasonSuccess)
     }
 
+    func testIncompleteReasonQuickOptionsIncludeHomeworkAndKeepVoiceSubmitPath() {
+        XCTAssertEqual(
+            IncompleteReasonPolicy.quickOptions,
+            ["今天下课晚了", "今天作业多", "今天去同学家玩了", "今天太累了", "今天有其他安排"]
+        )
+        XCTAssertEqual(IncompleteReasonPolicy.mappedTag(forQuickOption: "今天下课晚了"), .lateClass)
+        XCTAssertEqual(IncompleteReasonPolicy.mappedTag(forQuickOption: "今天作业多"), .lotsOfHomework)
+        XCTAssertEqual(IncompleteReasonPolicy.mappedTag(forQuickOption: "今天太累了"), .tired)
+        XCTAssertNil(IncompleteReasonPolicy.mappedTag(forQuickOption: "今天去同学家玩了"))
+        XCTAssertNil(IncompleteReasonPolicy.mappedTag(forQuickOption: "今天有其他安排"))
+        XCTAssertTrue(
+            IncompleteReasonPolicy.canSubmit(
+                voiceMediaId: nil,
+                localVoicePath: nil,
+                reasonTag: IncompleteReasonPolicy.mappedTag(forQuickOption: "今天作业多")?.rawValue,
+                transcript: "今天作业多"
+            )
+        )
+        XCTAssertTrue(IncompleteReasonPolicy.canSubmit(voiceMediaId: "media-1", localVoicePath: nil, reasonTag: nil, transcript: nil))
+        XCTAssertEqual(ReasonTag.lotsOfHomework.rawValue, "lots_of_homework")
+    }
+
     func testHomeIncompleteEntryHidesOnRestDayAndAllCompleted() {
         XCTAssertFalse(
             IncompleteReasonPolicy.shouldShowHomeEntry(planState: "rest", mandatory: [], optional: [])
