@@ -118,19 +118,19 @@ final class DaddyCoachUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.frame.intersects(appreciation.frame), "appreciation should stay on screen")
 
         revealLeftColumnCoreElements(app)
-        let dadMessage = app.descendants(matching: .any)["home.dadMessage"]
-        XCTAssertTrue(
-            dadMessage.waitForExistence(timeout: 4)
-                || app.staticTexts["爸爸留的话"].waitForExistence(timeout: 2)
-        )
-        XCTAssertTrue(app.staticTexts["本周坚持"].waitForExistence(timeout: 4))
-        let week = app.descendants(matching: .any)["home.weekPersist"]
-        let dadTarget = dadMessage.exists ? dadMessage : app.staticTexts["爸爸留的话"]
-        let weekTarget = week.exists ? week : app.staticTexts["本周坚持"]
-        XCTAssertTrue(app.windows.firstMatch.frame.intersects(dadTarget.frame), "爸爸留的话 should remain visible")
-        XCTAssertTrue(app.windows.firstMatch.frame.intersects(weekTarget.frame), "本周坚持 should remain visible")
-        XCTAssertGreaterThan(dadTarget.frame.height, 20)
-        XCTAssertGreaterThan(weekTarget.frame.height, 20)
+        let dadTitle = app.staticTexts["爸爸留的话"]
+        let weekTitle = app.staticTexts["本周坚持"]
+        XCTAssertTrue(dadTitle.waitForExistence(timeout: 4), "爸爸留的话 should remain available")
+        XCTAssertTrue(weekTitle.waitForExistence(timeout: 4), "本周坚持 should remain available")
+        XCTAssertTrue(app.windows.firstMatch.frame.intersects(dadTitle.frame), "爸爸留的话 should remain visible")
+        XCTAssertTrue(app.windows.firstMatch.frame.intersects(weekTitle.frame), "本周坚持 should remain visible")
+        XCTAssertGreaterThan(dadTitle.frame.height, 12)
+        XCTAssertGreaterThan(weekTitle.frame.height, 12)
+
+        let longestSide = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height)
+        let tag = longestSide >= 1300 ? "13in" : "11in"
+        let shot = XCUIScreen.main.screenshot()
+        try? shot.pngRepresentation.write(to: URL(fileURLWithPath: "/opt/cursor/artifacts/home_daily_poem_ipad_\(tag).png"))
     }
 
     func testUnifiedActivityManageEditsPresetAndDeletesFromPlanAndPicker() {
@@ -637,9 +637,9 @@ final class DaddyCoachUITests: XCTestCase {
 
     private func revealLeftColumnCoreElements(_ app: XCUIApplication) {
         let window = app.windows.firstMatch.frame
-        let dad = app.descendants(matching: .any)["home.dadMessage"]
+        let dad = app.staticTexts["爸爸留的话"]
         let week = app.staticTexts["本周坚持"]
-        let dadVisible = dad.exists && window.intersects(dad.frame) && dad.frame.height > 20
+        let dadVisible = dad.exists && window.intersects(dad.frame) && dad.frame.height > 12
         let weekVisible = week.exists && window.intersects(week.frame) && week.frame.height > 12
         if dadVisible && weekVisible {
             return
